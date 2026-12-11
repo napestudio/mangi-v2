@@ -25,6 +25,8 @@ Emisión manual (nunca automática) de comprobantes electrónicos vía ARCA (ex 
 - **Nunca automático**: no hay ningún hook que facture sola una orden al completarse — el usuario explícitamente pidió que la facturación sea siempre una decisión manual (`FiscalConfiguration.autoIssue` existe en el schema pero no está conectado a nada).
 - Manejo de fallos: cualquier excepción de `arca.issue()` (incluida config/cert inválida) se captura y crea un `Invoice(status: FAILED)` con `arcaResponse` poblado de forma segura (`toArcaSafeErrorMetadata`, nunca expone la clave privada) — nunca debe tirar un 500 sin registrar nada.
 
+- **Gating por rol**: `InvoicesController` (listar/ver factura y `POST orders/:id/invoice`, la emisión) es `@Roles(ADMIN, MANAGER)`. `FiscalConfigController` (certificados/WSAA/CUIT) es **`@Roles(ADMIN)` solamente** — ni Manager accede a esa config, es el único módulo donde Manager queda afuera de la configuración. Ver `mangiar-auth`.
+
 ## Limitaciones conocidas
 
 - **Sin validar contra ARCA real**: todo lo de arriba está verificado lógicamente y con un certificado dummy (que falla al parsear, como se espera), pero nunca se emitió un CAE real. Antes de dar por "funcionando" este módulo en producción, hace falta un certificado de homologación real y correr el flujo completo una vez.

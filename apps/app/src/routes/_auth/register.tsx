@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRegister } from "@/hooks/useAuth";
+import { sanitizeUsernameHandle } from "@/lib/username";
 
 export const Route = createFileRoute("/_auth/register")({
   component: RegisterPage,
@@ -20,6 +21,7 @@ function RegisterPage() {
     handleSubmit,
     formState: { errors },
   } = useForm<RegisterPayload>({ resolver: zodResolver(registerPayloadSchema) });
+  const usernameField = register("username");
 
   const onSubmit = handleSubmit((values) => {
     registerMutation.mutate(values, {
@@ -41,8 +43,23 @@ function RegisterPage() {
             {errors.restaurantName && <p className="text-xs text-red-600">{errors.restaurantName.message}</p>}
           </div>
           <div className="flex flex-col gap-1.5">
+            <Label htmlFor="name">Nombre completo</Label>
+            <Input id="name" {...register("name")} />
+            {errors.name && <p className="text-xs text-red-600">{errors.name.message}</p>}
+          </div>
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="username">Usuario</Label>
-            <Input id="username" {...register("username")} />
+            <Input
+              id="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              {...usernameField}
+              onChange={(event) => {
+                event.target.value = sanitizeUsernameHandle(event.target.value);
+                usernameField.onChange(event);
+              }}
+            />
+            <p className="text-xs text-neutral-500">Se va a usar como usuario@turestaurante.com para iniciar sesión.</p>
             {errors.username && <p className="text-xs text-red-600">{errors.username.message}</p>}
           </div>
           <div className="flex flex-col gap-1.5">

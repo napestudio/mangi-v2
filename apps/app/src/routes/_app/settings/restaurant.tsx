@@ -1,9 +1,10 @@
 import { useState } from "react";
-import type { BusinessHoursShift } from "@mangiar/shared";
+import { UserRole, type BusinessHoursShift } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import { Plus, Trash2 } from "lucide-react";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient, type ApiEnvelope } from "@/lib/api-client";
@@ -46,7 +47,11 @@ function groupByDay(shifts: BusinessHoursShift[]): ShiftsByDay {
 }
 
 export const Route = createFileRoute("/_app/settings/restaurant")({
-  component: RestaurantSettingsPage,
+  component: () => (
+    <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+      <RestaurantSettingsPage />
+    </RoleGuard>
+  ),
 });
 
 function RestaurantSettingsPage() {

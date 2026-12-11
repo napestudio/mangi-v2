@@ -9,4 +9,6 @@ apps/desktop/dist
 apps/desktop/out
 apps/desktop/release
 apps/api/generated
+apps/e2e/test-results
+apps/e2e/playwright-report
 .DS_Store

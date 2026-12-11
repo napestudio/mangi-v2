@@ -1,10 +1,11 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { getCharsPerLine, PAPER_WIDTH_OPTIONS, PrinterConnectionType, PrintJobStatus, PrintMode } from "@mangiar/shared";
+import { getCharsPerLine, PAPER_WIDTH_OPTIONS, PrinterConnectionType, PrintJobStatus, PrintMode, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { isAxiosError } from "axios";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -158,7 +159,11 @@ async function pollTestPrintJob(printerId: string, jobId: string): Promise<"succ
 }
 
 export const Route = createFileRoute("/_app/settings/printing")({
-  component: PrintingSettingsPage,
+  component: () => (
+    <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+      <PrintingSettingsPage />
+    </RoleGuard>
+  ),
 });
 
 interface PrinterFormFieldsProps {

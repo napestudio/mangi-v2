@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,7 +50,11 @@ function emptyForm(): FormState {
 }
 
 export const Route = createFileRoute("/_app/settings/fiscal")({
-  component: FiscalSettingsPage,
+  component: () => (
+    <RoleGuard roles={[UserRole.ADMIN]}>
+      <FiscalSettingsPage />
+    </RoleGuard>
+  ),
 });
 
 function FiscalSettingsPage() {

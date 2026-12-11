@@ -1,26 +1,32 @@
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 import { useModules } from "@/hooks/useModules";
+import { useRole } from "@/hooks/useRole";
 import { cn } from "@/lib/utils";
 
 interface SettingsNavItem {
   label: string;
   to: string;
   module?: Module;
+  roles?: UserRole[];
 }
 
+const ADMIN_MANAGER: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
+
 const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
-  { label: "Restaurante", to: "/settings/restaurant" },
-  { label: "Salón", to: "/settings/map", module: Module.SALON },
+  { label: "Restaurante", to: "/settings/restaurant", roles: ADMIN_MANAGER },
+  { label: "Usuarios", to: "/settings/users", roles: [UserRole.ADMIN] },
+  { label: "Salón", to: "/settings/map", module: Module.SALON, roles: ADMIN_MANAGER },
   {
     label: "Reservas",
     to: "/settings/reservations",
     module: Module.RESERVATIONS,
+    roles: ADMIN_MANAGER,
   },
-  { label: "Delivery", to: "/settings/delivery", module: Module.DELIVERY },
-  { label: "Cajas", to: "/settings/cash", module: Module.CASH },
-  { label: "Facturación", to: "/settings/fiscal", module: Module.FISCAL },
-  { label: "Impresión", to: "/settings/printing", module: Module.PRINTING },
+  { label: "Delivery", to: "/settings/delivery", module: Module.DELIVERY, roles: ADMIN_MANAGER },
+  { label: "Cajas", to: "/settings/cash", module: Module.CASH, roles: ADMIN_MANAGER },
+  { label: "Facturación", to: "/settings/fiscal", module: Module.FISCAL, roles: [UserRole.ADMIN] },
+  { label: "Impresión", to: "/settings/printing", module: Module.PRINTING, roles: ADMIN_MANAGER },
 ];
 
 export const Route = createFileRoute("/_app/settings")({
@@ -29,9 +35,10 @@ export const Route = createFileRoute("/_app/settings")({
 
 function SettingsLayout() {
   const { hasModule } = useModules();
+  const { hasRole } = useRole();
   const matchRoute = useMatchRoute();
   const visibleItems = SETTINGS_NAV_ITEMS.filter(
-    (item) => !item.module || hasModule(item.module),
+    (item) => (!item.module || hasModule(item.module)) && (!item.roles || hasRole(...item.roles)),
   );
 
   return (

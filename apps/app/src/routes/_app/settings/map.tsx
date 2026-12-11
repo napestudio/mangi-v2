@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { Module, TableShape, TableStatus } from "@mangiar/shared";
+import { Module, TableShape, TableStatus, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { FloorPlanCanvas, STATUS_STYLES, type FloorPlanTable } from "@/components/salon/FloorPlanCanvas";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +48,9 @@ const TABLE_STATUS_LABELS: Record<TableStatus, string> = {
 export const Route = createFileRoute("/_app/settings/map")({
   component: () => (
     <ModuleGuard module={Module.SALON}>
-      <MapSettingsPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <MapSettingsPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

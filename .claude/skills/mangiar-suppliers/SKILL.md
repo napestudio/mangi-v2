@@ -21,6 +21,8 @@ Gestión de proveedores, órdenes de compra, y cuenta corriente (ledger de saldo
 - `recordPayment()` crea un `SupplierLedgerEntry` tipo `PAYMENT` y decrementa `Supplier.balance`, **sin** vincularlo todavía a un `CashMovement` real (ver `mangiar-cash` — el campo `cashMovementId` existe pero no está conectado). Si se pide "que el pago a proveedor también salga de la caja", ese es el hilo a retomar.
 - `IngredientSupplier` es la tabla puente que permite múltiples proveedores por ingrediente, con `isPreferred`/`lastCost`/`supplierSku` por vínculo — al armar una orden de compra nueva, el precio sugerido debería venir de ahí, no inventarse.
 
+- **Gating por rol**: `SuppliersController` y `PurchaseOrdersController` enteros son `@Roles(ADMIN, MANAGER)` — `WAITER`/`EMPLOYEE` sin ningún acceso. Ver `mangiar-auth`.
+
 ## Limitaciones conocidas
 
 - Pago a proveedor no afecta el arqueo de caja (ver arriba) — gap real, no decisión final.

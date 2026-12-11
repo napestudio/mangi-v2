@@ -31,6 +31,8 @@ Gestión de sectores y mesas de un restaurante, incluyendo el editor visual de f
 - **Reutilizar el toast existente**: cualquier feedback transitorio (éxito/error) de este módulo pasa por `useToast()` (`apps/app/src/components/ui/toast.tsx`) — no crear un mecanismo de notificación paralelo. Ver `mangiar-toast`.
 - **`CloseTableCheckout` preselecciona la caja según el sector de la mesa**: pide `GET /tables/:id` con el `tableId` del pedido para resolver su `sectorId`, y entre las cajas con sesión abierta (`openSessions`, ya filtradas) busca la primera cuya lista de sectores (`CashRegisterOnSector`, ver `mangiar-cash`) incluya ese `sectorId` — si encuentra una, precarga el `<select>` con esa sesión (el usuario igual puede cambiarla a mano). Sin sector asignado a ninguna caja abierta, el combo queda en blanco como antes. Es un `useEffect` guardado por `if (sessionId) return`, así que solo autoselecciona una vez por apertura del panel, nunca pisa una elección manual posterior.
 
+- **Gating por rol**: editar el floor-plan (`sectors.controller.ts` entero; `tables.controller.ts` → crear/editar/mover/eliminar mesa) es `@Roles(ADMIN, MANAGER)`. Cambiar el **estado** de una mesa (`PATCH /tables/:id/status`, ocupada/libre/etc.) sigue abierto a cualquier rol — es operación constante de piso, no edición de plano. Ver `mangiar-auth`.
+
 ## Limitaciones conocidas
 
 - Una mesa marcada `OCCUPIED` por Reservas (al pasar una reserva a `SEATED`) sin que exista todavía un pedido es un estado real y alcanzable — `ActiveOrderPanel` lo resuelve cayendo a `OpenTableForm` si `GET /orders?tableId=...` devuelve un array vacío, en vez de romper o mostrar un panel vacío.

@@ -1,4 +1,12 @@
-import { OrderStatus, OrderType, PriceType, ProductTag } from "@mangiar/shared";
+import { OrderStatus, OrderType, PriceType, ProductTag, UserRole } from "@mangiar/shared";
+
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  [UserRole.SUPERADMIN]: "Super admin",
+  [UserRole.ADMIN]: "Admin",
+  [UserRole.MANAGER]: "Manager",
+  [UserRole.EMPLOYEE]: "Empleado",
+  [UserRole.WAITER]: "Camarero",
+};
 
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
   [OrderType.DINE_IN]: "Mesa",

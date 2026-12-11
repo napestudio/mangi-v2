@@ -1,6 +1,7 @@
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { Link, Outlet, createFileRoute, useMatchRoute } from "@tanstack/react-router";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { cn } from "@/lib/utils";
 
 const INVENTORY_NAV_ITEMS = [
@@ -11,7 +12,9 @@ const INVENTORY_NAV_ITEMS = [
 export const Route = createFileRoute("/_app/inventory")({
   component: () => (
     <ModuleGuard module={Module.INVENTORY}>
-      <InventoryLayout />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <InventoryLayout />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

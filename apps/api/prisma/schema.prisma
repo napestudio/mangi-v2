@@ -48,6 +48,12 @@ enum AuditAction {
   CASH_SESSION_CLOSED
   EXPENSE_UPDATED
   EXPENSE_DELETED
+  USER_CREATED
+  USER_UPDATED
+  USER_ROLE_CHANGED
+  USER_DEACTIVATED
+  USER_REACTIVATED
+  USER_DELETED
 }
 
 enum SubscriptionStatus {
@@ -254,6 +260,7 @@ model User {
   password     String?
   image        String?
   role         UserRole    @default(EMPLOYEE)
+  isActive     Boolean     @default(true)
   restaurant   Restaurant? @relation(fields: [restaurantId], references: [id])
   restaurantId String?
   createdAt    DateTime    @default(now())

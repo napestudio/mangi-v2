@@ -21,6 +21,8 @@ Gastos no asociados a una venta (alquiler, sueldos, insumos, etc.). Módulo `Mod
 - **AuditLog**: editar o borrar un `Expense` queda registrado siempre ahora (`EXPENSE_UPDATED`/`EXPENSE_DELETED`, con snapshot de "antes") — antes solo se auditaba si el gasto estaba vinculado a una caja; al sacar ese vínculo, la auditoría pasó a ser incondicional (coherente con el roadmap de "auditar todo lo posible", ver `mangiar-architecture`).
 - Ya no existe el guard de "sesión cerrada" (`assertLinkedSessionIsOpen`) ni el flujo reopen→editar→recerrar para corregir un gasto — un `Expense` se edita/borra libremente en cualquier momento, sin ninguna dependencia de Caja.
 
+- **Gating por rol**: `ExpensesController` entero es `@Roles(ADMIN, MANAGER)` — `WAITER`/`EMPLOYEE` no tienen ningún acceso, ni siquiera de lectura (a diferencia de Menú, donde la lectura queda abierta). Ver `mangiar-auth` para la matriz completa.
+
 ## Limitaciones conocidas
 
 - Ninguna conocida relacionada a Caja — ver `mangiar-cash` si lo que se busca es trazabilidad de movimientos de efectivo/otros métodos en una caja específica.

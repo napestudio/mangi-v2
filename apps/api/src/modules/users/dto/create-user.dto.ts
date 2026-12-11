@@ -1,20 +1,21 @@
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from "class-validator";
+import { IsEmail, IsEnum, IsString, Matches, MinLength } from "class-validator";
 import { UserRole } from "@mangiar/shared";
 
 export class CreateUserDto {
-  @IsOptional()
   @IsString()
-  name?: string;
+  @MinLength(2)
+  name!: string;
 
   @IsString()
   @MinLength(3)
+  @Matches(/^[a-z0-9]+$/, { message: "El usuario solo puede tener letras y números, sin espacios ni símbolos" })
   username!: string;
 
   @IsEmail()
   email!: string;
 
   @IsString()
-  @MinLength(8)
+  @MinLength(8, { message: "La contraseña debe tener al menos 8 caracteres" })
   password!: string;
 
   @IsEnum(UserRole)
