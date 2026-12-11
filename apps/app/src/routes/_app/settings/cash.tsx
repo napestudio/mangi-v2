@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -9,6 +9,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { SidePanel, useSidePanel } from "@/components/ui/side-panel";
 import { apiClient, type ApiEnvelope } from "@/lib/api-client";
 
@@ -31,7 +32,9 @@ interface SectorItem {
 export const Route = createFileRoute("/_app/settings/cash")({
   component: () => (
     <ModuleGuard module={Module.CASH}>
-      <CashSettingsPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <CashSettingsPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

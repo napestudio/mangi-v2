@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -66,7 +68,11 @@ function zoneToForm(zone: DeliveryZoneItem): ZoneFormState {
 }
 
 export const Route = createFileRoute("/_app/settings/delivery")({
-  component: DeliverySettingsPage,
+  component: () => (
+    <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+      <DeliverySettingsPage />
+    </RoleGuard>
+  ),
 });
 
 const columns: ColumnDef<DeliveryZoneItem>[] = [

@@ -12,18 +12,16 @@ export interface TestAccount {
  */
 export async function registerTestAccount(request: APIRequestContext, apiBaseURL: string): Promise<TestAccount> {
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const account: TestAccount = {
-    usernameOrEmail: `e2e_${suffix}`,
-    password: "Test1234!",
-    restaurantName: `E2E Restaurant ${suffix}`,
-  };
+  const password = "Test1234!";
+  const restaurantName = `E2E Restaurant ${suffix}`;
 
   const response = await request.post(`${apiBaseURL}/auth/register`, {
     data: {
-      restaurantName: account.restaurantName,
-      username: account.usernameOrEmail,
-      email: `${account.usernameOrEmail}@example.test`,
-      password: account.password,
+      restaurantName,
+      name: `e2e_${suffix}`,
+      username: `e2e${suffix}`,
+      email: `e2e_${suffix}@example.test`,
+      password,
     },
   });
 
@@ -31,7 +29,12 @@ export async function registerTestAccount(request: APIRequestContext, apiBaseURL
     throw new Error(`No se pudo registrar la cuenta de prueba: ${response.status()} ${await response.text()}`);
   }
 
-  return account;
+  // El username final lleva el dominio del restaurant agregado server-side
+  // ("<usuario>@<slug-restaurant>.com") — hay que leerlo de la respuesta real.
+  const body = await response.json();
+  const username: string = body.data.user.username;
+
+  return { usernameOrEmail: username, password, restaurantName };
 }
 
 /**

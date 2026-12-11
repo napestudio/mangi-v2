@@ -23,12 +23,13 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { Logo } from "@/components/ui/logo";
 import { useToast } from "@/components/ui/toast";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 import { useModules } from "@/hooks/useModules";
+import { useRole } from "@/hooks/useRole";
 import { apiClient, type ApiEnvelope } from "@/lib/api-client";
 import { connectSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,10 @@ interface NavItem {
   to: string;
   icon: LucideIcon;
   module?: Module;
+  roles?: UserRole[];
 }
+
+const ADMIN_MANAGER: UserRole[] = [UserRole.ADMIN, UserRole.MANAGER];
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", to: "/", icon: LayoutDashboard },
@@ -59,28 +63,44 @@ const NAV_ITEMS: NavItem[] = [
     to: "/ingredients",
     icon: Package,
     module: Module.INGREDIENTS,
+    roles: ADMIN_MANAGER,
   },
   {
     label: "Inventario",
     to: "/inventory/stock",
     icon: Boxes,
     module: Module.INVENTORY,
+    roles: ADMIN_MANAGER,
   },
   {
     label: "Proveedores",
     to: "/suppliers",
     icon: Truck,
     module: Module.SUPPLIERS,
+    roles: ADMIN_MANAGER,
   },
   { label: "Caja", to: "/cash", icon: Wallet, module: Module.CASH },
-  { label: "Gastos", to: "/expenses", icon: Receipt, module: Module.EXPENSES },
-  { label: "Facturas", to: "/invoices", icon: FileText, module: Module.FISCAL },
-  { label: "Configuración", to: "/settings/restaurant", icon: Settings },
+  {
+    label: "Gastos",
+    to: "/expenses",
+    icon: Receipt,
+    module: Module.EXPENSES,
+    roles: ADMIN_MANAGER,
+  },
+  {
+    label: "Facturas",
+    to: "/invoices",
+    icon: FileText,
+    module: Module.FISCAL,
+    roles: ADMIN_MANAGER,
+  },
+  { label: "Configuración", to: "/settings/restaurant", icon: Settings, roles: ADMIN_MANAGER },
 ];
 
 export function AppShell() {
   const { user, restaurant } = useCurrentUser();
   const { hasModule } = useModules();
+  const { hasRole } = useRole();
   const matchRoute = useMatchRoute();
   const navigate = useNavigate();
   const logout = useLogout();
@@ -91,7 +111,7 @@ export function AppShell() {
   // en el array de deps del efecto de abajo sin re-disparar la suscripción al socket en cada toast.
   const { show: showToast } = useToast();
   const visibleNavItems = NAV_ITEMS.filter(
-    (item) => !item.module || hasModule(item.module),
+    (item) => (!item.module || hasModule(item.module)) && (!item.roles || hasRole(...item.roles)),
   );
 
   const { data: hoursStatus } = useQuery({

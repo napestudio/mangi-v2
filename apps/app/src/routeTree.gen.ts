@@ -36,6 +36,7 @@ import { Route as AppSettingsMapRouteImport } from './routes/_app/settings/map'
 import { Route as AppSettingsPrintingRouteImport } from './routes/_app/settings/printing'
 import { Route as AppSettingsReservationsRouteImport } from './routes/_app/settings/reservations'
 import { Route as AppSettingsRestaurantRouteImport } from './routes/_app/settings/restaurant'
+import { Route as AppSettingsUsersRouteImport } from './routes/_app/settings/users'
 import { Route as AppSuppliersIndexRouteImport } from './routes/_app/suppliers/index'
 import { Route as AppSuppliersPurchaseOrdersRouteImport } from './routes/_app/suppliers/purchase-orders'
 import { Route as AppInventoryIngredientStockIndexRouteImport } from './routes/_app/inventory/ingredient-stock/index'
@@ -175,6 +176,11 @@ const AppSettingsRestaurantRoute = AppSettingsRestaurantRouteImport.update({
   path: '/restaurant',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsUsersRoute = AppSettingsUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const AppSuppliersIndexRoute = AppSuppliersIndexRouteImport.update({
   id: '/suppliers/',
   path: '/suppliers/',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/settings/printing': typeof AppSettingsPrintingRoute
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
+  '/settings/users': typeof AppSettingsUsersRoute
   '/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/cash/': typeof AppCashIndexRoute
   '/expenses/': typeof AppExpensesIndexRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/settings/printing': typeof AppSettingsPrintingRoute
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
+  '/settings/users': typeof AppSettingsUsersRoute
   '/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/cash': typeof AppCashIndexRoute
   '/expenses': typeof AppExpensesIndexRoute
@@ -289,6 +297,7 @@ export interface FileRoutesById {
   '/_app/settings/printing': typeof AppSettingsPrintingRoute
   '/_app/settings/reservations': typeof AppSettingsReservationsRoute
   '/_app/settings/restaurant': typeof AppSettingsRestaurantRoute
+  '/_app/settings/users': typeof AppSettingsUsersRoute
   '/_app/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/expenses/': typeof AppExpensesIndexRoute
@@ -323,6 +332,7 @@ export interface FileRouteTypes {
     | '/settings/printing'
     | '/settings/reservations'
     | '/settings/restaurant'
+    | '/settings/users'
     | '/suppliers/purchase-orders'
     | '/cash/'
     | '/expenses/'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/settings/printing'
     | '/settings/reservations'
     | '/settings/restaurant'
+    | '/settings/users'
     | '/suppliers/purchase-orders'
     | '/cash'
     | '/expenses'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/_app/settings/printing'
     | '/_app/settings/reservations'
     | '/_app/settings/restaurant'
+    | '/_app/settings/users'
     | '/_app/suppliers/purchase-orders'
     | '/_app/cash/'
     | '/_app/expenses/'
@@ -599,6 +611,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRestaurantRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/users': {
+      id: '/_app/settings/users'
+      path: '/users'
+      fullPath: '/settings/users'
+      preLoaderRoute: typeof AppSettingsUsersRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/_app/suppliers/': {
       id: '/_app/suppliers/'
       path: '/suppliers'
@@ -658,6 +677,7 @@ interface AppSettingsRouteRouteChildren {
   AppSettingsPrintingRoute: typeof AppSettingsPrintingRoute
   AppSettingsReservationsRoute: typeof AppSettingsReservationsRoute
   AppSettingsRestaurantRoute: typeof AppSettingsRestaurantRoute
+  AppSettingsUsersRoute: typeof AppSettingsUsersRoute
 }
 
 const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
@@ -668,6 +688,7 @@ const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsPrintingRoute: AppSettingsPrintingRoute,
   AppSettingsReservationsRoute: AppSettingsReservationsRoute,
   AppSettingsRestaurantRoute: AppSettingsRestaurantRoute,
+  AppSettingsUsersRoute: AppSettingsUsersRoute,
 }
 
 const AppSettingsRouteRouteWithChildren =

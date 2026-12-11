@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Module, UnitType, VolumeUnit, WeightUnit } from "@mangiar/shared";
+import { Module, UnitType, UserRole, VolumeUnit, WeightUnit } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -74,7 +75,9 @@ function unitAbbr(item: IngredientItem): string {
 export const Route = createFileRoute("/_app/ingredients/")({
   component: () => (
     <ModuleGuard module={Module.INGREDIENTS}>
-      <IngredientsPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <IngredientsPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

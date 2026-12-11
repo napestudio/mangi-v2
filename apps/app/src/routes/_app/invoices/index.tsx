@@ -1,8 +1,9 @@
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { SidePanel, useSidePanel } from "@/components/ui/side-panel";
@@ -47,7 +48,9 @@ const STATUS_STYLES: Record<InvoiceItem["status"], string> = {
 export const Route = createFileRoute("/_app/invoices/")({
   component: () => (
     <ModuleGuard module={Module.FISCAL}>
-      <InvoicesPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <InvoicesPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

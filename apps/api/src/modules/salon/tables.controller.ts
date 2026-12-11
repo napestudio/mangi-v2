@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
 import { RequiresModule } from "../../common/decorators/requires-module.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { ModuleGuard } from "../../common/guards/module.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
 import { requireRestaurantId } from "../../common/require-restaurant-id";
 import type { RequestUser } from "../../common/types/request-user.type";
 import { CreateTableDto } from "./dto/create-table.dto";
@@ -31,16 +33,22 @@ export class TablesController {
     return this.tablesService.findOne(requireRestaurantId(user), id);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateTableDto) {
     return this.tablesService.create(requireRestaurantId(user), dto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Patch(":id")
   update(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() dto: UpdateTableDto) {
     return this.tablesService.update(requireRestaurantId(user), id, dto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Patch(":id/position")
   move(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() dto: MoveTableDto) {
     return this.tablesService.move(requireRestaurantId(user), id, dto);
@@ -51,6 +59,8 @@ export class TablesController {
     return this.tablesService.updateStatus(requireRestaurantId(user), id, dto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Delete(":id")
   remove(@CurrentUser() user: RequestUser, @Param("id") id: string) {
     return this.tablesService.remove(requireRestaurantId(user), id);

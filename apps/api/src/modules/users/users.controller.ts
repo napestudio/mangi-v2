@@ -37,16 +37,26 @@ export class UsersController {
 
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateUserDto) {
-    return this.usersService.create(requireRestaurantId(user), dto);
+    return this.usersService.create(requireRestaurantId(user), user.id, dto);
   }
 
   @Patch(":id")
   update(@CurrentUser() user: RequestUser, @Param("id") id: string, @Body() dto: UpdateUserDto) {
-    return this.usersService.update(requireRestaurantId(user), id, dto);
+    return this.usersService.update(requireRestaurantId(user), user.id, id, dto);
+  }
+
+  @Patch(":id/deactivate")
+  deactivate(@CurrentUser() user: RequestUser, @Param("id") id: string) {
+    return this.usersService.deactivate(requireRestaurantId(user), user.id, id);
+  }
+
+  @Patch(":id/reactivate")
+  reactivate(@CurrentUser() user: RequestUser, @Param("id") id: string) {
+    return this.usersService.reactivate(requireRestaurantId(user), user.id, id);
   }
 
   @Delete(":id")
   remove(@CurrentUser() user: RequestUser, @Param("id") id: string) {
-    return this.usersService.remove(requireRestaurantId(user), id);
+    return this.usersService.remove(requireRestaurantId(user), user.id, id);
   }
 }

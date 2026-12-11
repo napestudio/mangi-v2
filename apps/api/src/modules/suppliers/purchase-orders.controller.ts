@@ -1,10 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
 import { RequiresModule } from "../../common/decorators/requires-module.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { ModuleGuard } from "../../common/guards/module.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
 import { requireRestaurantId } from "../../common/require-restaurant-id";
 import type { RequestUser } from "../../common/types/request-user.type";
 import { CreatePurchaseOrderDto } from "./dto/create-purchase-order.dto";
@@ -13,8 +15,9 @@ import { PurchaseOrdersService } from "./purchase-orders.service";
 
 @ApiTags("purchase-orders")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ModuleGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard, RolesGuard)
 @RequiresModule(Module.SUPPLIERS)
+@Roles(UserRole.ADMIN, UserRole.MANAGER)
 @Controller("purchase-orders")
 export class PurchaseOrdersController {
   constructor(private readonly purchaseOrdersService: PurchaseOrdersService) {}

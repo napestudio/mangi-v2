@@ -2,17 +2,20 @@ import { z } from "zod";
 import { Module, RestaurantType, UserRole } from "../enums";
 
 export const registerPayloadSchema = z.object({
-  restaurantName: z.string().min(2),
+  restaurantName: z.string().min(2, "El nombre del restaurante debe tener al menos 2 caracteres"),
   slug: z
     .string()
     .min(2)
     .regex(/^[a-z0-9-]+$/, "slug must be lowercase alphanumeric with dashes")
     .optional(),
   restaurantType: z.nativeEnum(RestaurantType).optional(),
-  name: z.string().optional(),
-  username: z.string().min(3),
-  email: z.string().email(),
-  password: z.string().min(8),
+  name: z.string().min(2, "El nombre debe tener al menos 2 caracteres"),
+  username: z
+    .string()
+    .min(3, "El usuario debe tener al menos 3 caracteres")
+    .regex(/^[a-z0-9]+$/, "El usuario solo puede tener letras y números, sin espacios ni símbolos"),
+  email: z.string().email("Ingresá un email válido"),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
 });
 export type RegisterPayload = z.infer<typeof registerPayloadSchema>;
 

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Module } from "@mangiar/shared";
+import { Module, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ClipboardCheck, Plus, Unlink } from "lucide-react";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,9 @@ const LEDGER_LABELS: Record<string, string> = { PURCHASE: "Compra", PAYMENT: "Pa
 export const Route = createFileRoute("/_app/suppliers/")({
   component: () => (
     <ModuleGuard module={Module.SUPPLIERS}>
-      <SuppliersPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <SuppliersPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

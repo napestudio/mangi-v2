@@ -22,6 +22,8 @@ import { PrintSessionDto } from "./dto/print-session.dto";
 export class CashSessionsController {
   constructor(private readonly cashSessionsService: CashSessionsService) {}
 
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Get("cash-registers/:cashRegisterId/sessions")
   findAllForRegister(@CurrentUser() user: RequestUser, @Param("cashRegisterId") cashRegisterId: string) {
     return this.cashSessionsService.findAllForRegister(requireRestaurantId(user), cashRegisterId);

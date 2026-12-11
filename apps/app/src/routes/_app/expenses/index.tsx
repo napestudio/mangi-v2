@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ExpenseCategory, Module, PaymentMethodExtended } from "@mangiar/shared";
+import { ExpenseCategory, Module, PaymentMethodExtended, UserRole } from "@mangiar/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
+import { RoleGuard } from "@/components/guards/RoleGuard";
 import { StaffPicker } from "@/components/staff/StaffPicker";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -69,7 +70,9 @@ function emptyForm(): ExpenseFormState {
 export const Route = createFileRoute("/_app/expenses/")({
   component: () => (
     <ModuleGuard module={Module.EXPENSES}>
-      <ExpensesPage />
+      <RoleGuard roles={[UserRole.ADMIN, UserRole.MANAGER]}>
+        <ExpensesPage />
+      </RoleGuard>
     </ModuleGuard>
   ),
 });

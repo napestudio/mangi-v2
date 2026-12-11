@@ -22,6 +22,8 @@ Zonas de entrega manuales por anillo de radio desde un punto de referencia (lat/
 - Desactivar una zona (`isActive: false`) la saca del picker para pedidos nuevos pero no afecta pedidos existentes que ya la tenían asignada (su `deliveryFee`/`total` quedan congelados).
 - `@RequiresModule(Module.DELIVERY)` está solo en `delivery-config`/`delivery-zones` — el endpoint de crear pedidos (`orders`) sigue siendo CORE y nunca lo gatea, solo consulta el módulo internamente para decidir si usar zona o fallback (degradación graceful, ver `mangiar-architecture`).
 
+- **Gating por rol**: las mutaciones de `delivery-config.controller.ts` (`PUT`, incluye guardar `latitude`/`longitude` vía `PATCH /restaurants/me` — ver `mangiar-auth`) y `delivery-zones.controller.ts` (crear/editar/eliminar zona) son `@Roles(ADMIN, MANAGER)` — las lecturas quedan abiertas.
+
 ## Limitaciones conocidas
 
 - **`POLYGON` sin UI**: el enum `DeliveryZoneType` y el campo `DeliveryZone.polygon` (Json) están modelados pero deliberadamente sin editor visual — requiere una librería de mapas (ej. Leaflet) que no se justificó agregar todavía. Si se pide "zonas dibujadas a mano", ese es el punto de partida, no empezar de cero.

@@ -26,6 +26,9 @@ export class JwtAccessStrategy extends PassportStrategy(Strategy, "jwt-access") 
     if (!user) {
       throw new UnauthorizedException("User not found");
     }
+    if (!user.isActive) {
+      throw new UnauthorizedException("User is deactivated");
+    }
 
     const activeModules = user.restaurantId ? await this.subscriptionsService.getActiveModules(user.restaurantId) : [];
 

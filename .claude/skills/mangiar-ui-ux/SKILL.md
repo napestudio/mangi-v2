@@ -71,6 +71,8 @@ Toda entidad que registra una acción de un empleado (movimiento de caja, gasto,
 
 Todo `<input type="number">` pasa por el componente compartido `<Input>` (`apps/app/src/components/ui/input.tsx`), que ya intercepta el evento `wheel` y hace `blur()` del input cuando `type === "number"` — así el scroll del mouse nunca cambia el valor por accidente (pedido explícito del usuario, por el riesgo de errores silenciosos en montos/cantidades). Si se agrega un input numérico nuevo, alcanza con usar `<Input type="number" />`; no hace falta (ni se debe) agregar un `onWheel` manual por componente.
 
-## Guards de módulo en UI
+## Guards de módulo y de rol en UI
 
 `<ModuleGuard module={Module.X}>` envuelve el componente de una ruta entera cuando la feature completa depende de un módulo opcional (ej. `/expenses`, `/invoices`); dentro de una página CORE que solo tiene un paso opcionalmente potenciado (ej. `/orders` con el botón "Facturar"), se usa `hasModule()` inline para mostrar/ocultar ese fragmento puntual en vez de gatear la página entera.
+
+`<RoleGuard roles={[UserRole.ADMIN]}>` (`apps/app/src/components/guards/RoleGuard.tsx`) es el mismo patrón pero por `UserRole` en vez de por módulo — usado hoy en `/settings/users` (ver `mangiar-auth` para la matriz completa de permisos por rol). `useRole().hasRole(...roles)` es el equivalente de `hasModule()` para chequeos inline. **Cuando una sola pantalla mezcla contenido de distinto nivel de acceso** (ej. `settings/restaurant.tsx`, que hoy solo tiene el formulario de horarios pero en el futuro podría sumar un editor de perfil de marca ADMIN-only), gatear el fragmento puntual con `hasRole()` inline en vez de envolver toda la página en `<RoleGuard>` — mismo criterio que el fragmento potenciado por módulo de arriba.

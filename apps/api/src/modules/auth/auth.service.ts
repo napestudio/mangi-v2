@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, type JwtSignOptions } from "@nestjs/jwt";
+import { Module } from "@mangiar/shared";
 import type { AuthResponse } from "@mangiar/shared";
 import * as bcrypt from "bcrypt";
 import type Redis from "ioredis";
 import { REDIS_CLIENT } from "../../common/redis/redis.module";
+import { slugify } from "../../common/slugify";
 import type {
+  Module as PrismaModule,
   Restaurant as PrismaRestaurant,
   RestaurantType as PrismaRestaurantType,
   User as PrismaUser,
@@ -31,15 +34,13 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
-    const slug = dto.slug ?? this.slugify(dto.restaurantName);
+    const slug = dto.slug ?? slugify(dto.restaurantName);
 
-    const [existingSlug, existingUsername, existingEmail] = await Promise.all([
+    const [existingSlug, existingEmail] = await Promise.all([
       this.prisma.restaurant.findUnique({ where: { slug } }),
-      this.prisma.user.findUnique({ where: { username: dto.username } }),
       this.prisma.user.findUnique({ where: { email: dto.email } }),
     ]);
     if (existingSlug) throw new ConflictException("Restaurant slug already in use");
-    if (existingUsername) throw new ConflictException("Username already in use");
     if (existingEmail) throw new ConflictException("Email already in use");
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
@@ -55,10 +56,11 @@ export class AuthService {
         },
       });
 
+      const username = `${dto.username}@${slug}.com`;
       const user = await tx.user.create({
         data: {
           name: dto.name,
-          username: dto.username,
+          username,
           email: dto.email,
           password: passwordHash,
           role: "ADMIN",
@@ -66,13 +68,15 @@ export class AuthService {
         },
       });
 
-      await tx.subscription.create({
-        data: {
+      // Todos los módulos arrancan en trial — el modelo de negocio es "probá todo primero,
+      // después elegís qué te quedás" (pedido explícito del usuario), no un alta mínima en CORE.
+      await tx.subscription.createMany({
+        data: Object.values(Module).map((module) => ({
           restaurantId: restaurant.id,
-          module: "CORE",
-          status: "TRIAL",
+          module: module as unknown as PrismaModule,
+          status: "TRIAL" as const,
           trialEndsAt,
-        },
+        })),
       });
 
       return { user, restaurant };
@@ -94,6 +98,9 @@ export class AuthService {
     if (!passwordValid) {
       throw new UnauthorizedException("Invalid credentials");
     }
+    if (!user.isActive) {
+      throw new UnauthorizedException("User is deactivated");
+    }
     if (!user.restaurant) {
       throw new UnauthorizedException("User has no restaurant");
     }
@@ -107,6 +114,9 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: refreshPayload.userId } });
     if (!user) {
       throw new UnauthorizedException("User not found");
+    }
+    if (!user.isActive) {
+      throw new UnauthorizedException("User is deactivated");
     }
 
     const [accessToken, refreshToken] = await Promise.all([
@@ -169,14 +179,5 @@ export class AuthService {
   private async revokeRefreshToken(jti: string, exp?: number): Promise<void> {
     const ttlSeconds = exp ? Math.max(exp - Math.floor(Date.now() / 1000), 1) : REFRESH_TOKEN_FALLBACK_TTL_SECONDS;
     await this.redis.set(`revoked:refresh:${jti}`, "1", "EX", ttlSeconds);
-  }
-
-  private slugify(value: string): string {
-    return value
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
   }
 }
