@@ -47,6 +47,16 @@ declare global {
         /** Devuelve la función para desuscribirse. */
         onState: (listener: (state: DesktopUpdateState) => void) => () => void;
       };
+      /**
+       * Modo offline: con qué API habla la interfaz en este arranque (lo decide el main al abrir,
+       * ver apps/desktop/src/main/server-mode.ts). `apiBaseUrl` null = la del build (`VITE_API_URL`).
+       */
+      runtime?: {
+        mode: "cloud" | "local";
+        apiBaseUrl: string | null;
+        /** Guarda el modo y reinicia la app. */
+        setMode: (mode: "cloud" | "local") => Promise<void>;
+      };
       platform: "win32" | "darwin" | "linux";
     };
   }

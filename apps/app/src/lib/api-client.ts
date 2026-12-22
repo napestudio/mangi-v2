@@ -1,7 +1,12 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { useAuthStore } from "../stores/auth.store";
 
-const API_BASE_URL: string = import.meta.env["VITE_API_URL"] ?? "/api";
+/**
+ * URL de la API. En Electron puede venir definida AL EJECUTAR (modo offline: el servidor local de la
+ * PC, `window.electron.runtime.apiBaseUrl`); si no, la del build (`VITE_API_URL`, la nube). Regla de
+ * `mangiar-offline`: solo este archivo y `socket.ts` resuelven la URL de la API.
+ */
+const API_BASE_URL: string = window.electron?.runtime?.apiBaseUrl ?? import.meta.env["VITE_API_URL"] ?? "/api";
 
 /**
  * URL absoluta de la API, para quien no puede resolver una relativa (el proceso main de Electron

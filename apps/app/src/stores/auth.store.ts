@@ -36,7 +36,9 @@ export const useAuthStore = create<AuthState>()(
         set({ accessToken: null, refreshToken: null, user: null, restaurant: null, activeModules: [] }),
     }),
     {
-      name: "mangiar-auth",
+      // Sesión separada por modo: un token de la nube no sirve en el servidor local (otras claves JWT)
+      // ni al revés. La clave de la nube no cambia, así nadie pierde la sesión al actualizar.
+      name: window.electron?.runtime?.mode === "local" ? "mangiar-auth:local" : "mangiar-auth",
       storage: createJSONStorage(() => (isElectron ? electronStorage : localStorage)),
     },
   ),

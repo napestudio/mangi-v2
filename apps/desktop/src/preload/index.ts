@@ -1,5 +1,20 @@
 import { contextBridge, ipcRenderer, shell, type IpcRendererEvent } from "electron";
+import type { RuntimeConfig, ServerMode } from "../main/server-mode";
 import type { UpdateState } from "../main/updates";
+
+// Config de este arranque que manda el main (server-mode.ts). Se repite el prefijo en vez de importarlo
+// para no arrastrar código del main (y electron-store) al preload.
+const RUNTIME_ARG_PREFIX = "--mangiar-runtime=";
+function readRuntimeConfig(): RuntimeConfig {
+  const arg = process.argv.find((value) => value.startsWith(RUNTIME_ARG_PREFIX));
+  if (!arg) return { mode: "cloud", apiBaseUrl: null };
+  try {
+    return JSON.parse(decodeURIComponent(arg.slice(RUNTIME_ARG_PREFIX.length))) as RuntimeConfig;
+  } catch {
+    return { mode: "cloud", apiBaseUrl: null };
+  }
+}
+const runtimeConfig = readRuntimeConfig();
 
 // Superficie mínima expuesta a la interfaz. El SQLite local (src/main/db.ts) NO se expone a
 // propósito: es el esqueleto del modo offline (v2) y aceptar SQL crudo desde el renderer sería
@@ -33,6 +48,12 @@ contextBridge.exposeInMainWorld("electron", {
       ipcRenderer.on("updates:state", handler);
       return () => ipcRenderer.removeListener("updates:state", handler);
     },
+  },
+  // Modo offline: con qué API habla la interfaz en este arranque. Ver src/main/server-mode.ts.
+  runtime: {
+    mode: runtimeConfig.mode,
+    apiBaseUrl: runtimeConfig.apiBaseUrl,
+    setMode: (mode: ServerMode): Promise<void> => ipcRenderer.invoke("runtime:set-mode", mode),
   },
   platform: process.platform,
 });

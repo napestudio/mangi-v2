@@ -4,11 +4,19 @@ import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, globalShortcut, Menu, net, protocol } from "electron";
 import { registerIpcHandlers } from "./ipc-handlers";
 import { startLocalServer, type LocalServerHandle } from "./local-server";
+import {
+  registerServerModeHandlers,
+  requestedServerMode,
+  runtimeArgument,
+  type RuntimeConfig,
+} from "./server-mode";
 import { registerUpdates } from "./updates";
 
 const isDev = process.env["NODE_ENV"] === "development";
 
 let localServer: LocalServerHandle | null = null;
+/** Con qué API habla la interfaz en este arranque (ver server-mode.ts). */
+let runtimeConfig: RuntimeConfig = { mode: "cloud", apiBaseUrl: null };
 
 /**
  * La interfaz (build de apps/app) se sirve por un protocolo propio en vez de `file://`:
@@ -54,6 +62,8 @@ function createWindow(): void {
     icon: path.join(__dirname, "../../build/icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
+      // El preload lee de acá el modo y la URL de la API, antes de que cargue la interfaz.
+      additionalArguments: [runtimeArgument(runtimeConfig)],
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -83,15 +93,19 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     registerAppProtocol();
     registerIpcHandlers();
-    // Modo offline, fase 1: el servidor local se levanta con MANGIAR_LOCAL_SERVER=1 (todavía sin
-    // interruptor en la interfaz). Tiene que estar arriba antes de abrir la ventana.
-    if (process.env["MANGIAR_LOCAL_SERVER"] === "1") {
+    registerServerModeHandlers();
+    // Modo offline: si este arranque es en modo local, el servidor local tiene que estar arriba antes
+    // de abrir la ventana. Si no levanta, se avisa y se sigue en modo nube (nunca una app inservible).
+    if (requestedServerMode() === "local") {
       try {
         localServer = await startLocalServer();
+        runtimeConfig = { mode: "local", apiBaseUrl: localServer.apiUrl };
       } catch (error) {
         dialog.showErrorBox(
           "No se pudo iniciar el servidor local",
-          error instanceof Error ? error.message : String(error),
+          `${error instanceof Error ? error.message : String(error)}
+
+La app va a usar el servidor en la nube.`,
         );
       }
     }

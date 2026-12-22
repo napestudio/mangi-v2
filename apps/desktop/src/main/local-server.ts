@@ -10,7 +10,8 @@ import { store } from "./store";
  * Postgres embebido + la MISMA API de Nest (`apps/api`, empaquetada con `pnpm --filter api bundle:local`)
  * corriendo como proceso hijo de Electron. Todo escucha solo en 127.0.0.1 (v1: una sola terminal).
  *
- * Todavía no hay interruptor en la interfaz (fase 3): se activa con `MANGIAR_LOCAL_SERVER=1`.
+ * Lo arranca `index.ts` cuando el modo de este arranque es `local` (`server-mode.ts`: `MANGIAR_LOCAL_SERVER=1`
+ * o `serverMode` guardado en electron-store). El interruptor en la interfaz llega en la fase 6.
  */
 
 interface LocalServerConfig {

@@ -5,7 +5,7 @@ description: Modo offline de Mangiar v2 (locales sin internet, ej. bares de play
 
 # Mangiar v2 — Modo offline
 
-> **Estado (2026-12-23): fase 1 (servidor local) IMPLEMENTADA en la rama `feat/offline-fase1`; fases 2 a 10 pendientes.** Hoy existe el servidor local (Postgres embebido + la API dentro de Electron), activable solo con `MANGIAR_LOCAL_SERVER=1`. **No** existen todavía: el interruptor en Configuración, la copia de bajada, la sincronización, el bloqueo en la nube ni la URL de la API definida al ejecutar. Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
+> **Estado (2026-12-23): fases 1 (servidor local) y 2 (URL de la API al ejecutar) IMPLEMENTADAS** (ramas `feat/offline-fase1` y `feat/offline-fase2`). Hoy la app de escritorio puede arrancar en modo `cloud` o `local`. **No** existen todavía: el interruptor en Configuración, el bloqueo en la nube, el registro de cambios, la copia siempre al día ni la sincronización. Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
 
 ## Para qué
 
@@ -54,10 +54,17 @@ Vender Mangiar a locales **sin internet** (bares de playa alejados). Algunos cli
 ## Servidor local: lo que está construido (fase 1)
 
 **Cómo probarlo hoy:**
-1. `pnpm --filter api bundle:local` (`nest build` + esbuild). Si ya corre el watcher de `pnpm dev`, **no** usar `bundle:local`, que corre `nest build` y le pisa el `dist`: correr solo `node apps/api/scripts/bundle-local.mjs`. Sale en `apps/api/dist-local/` (`main-local.cjs` + `migrations/`).
-2. Interfaz apuntando al servidor local: `VITE_API_URL=http://127.0.0.1:39100 pnpm exec vite build` en `apps/app`. Hasta la fase 2 la URL queda fija en el build.
-3. `pnpm --filter desktop build` y lanzar Electron con `NODE_ENV=production MANGIAR_LOCAL_SERVER=1`, o el `.exe` empaquetado con `MANGIAR_LOCAL_SERVER=1`.
-4. Con `pnpm dev` abierto, lanzar la segunda instancia con `--user-data-dir=<temporal>` (bloqueo de instancia única).
+1. `pnpm --filter api bundle:local` (`nest build` + esbuild). Si ya corre el watcher de `pnpm dev`, **no** usar `bundle:local`, que corre `nest build` y le pisa el `dist`: correr solo `node apps/api/scripts/bundle-local.mjs`. Sale en `apps/api/dist-local/`.
+2. `pnpm --filter desktop build` y lanzar Electron con `MANGIAR_LOCAL_SERVER=1` (sirve tanto `pnpm dev`/`electron .` con Vite como el `.exe` empaquetado). **No hace falta recompilar la interfaz**: la URL del servidor local se define al ejecutar (fase 2).
+3. Con `pnpm dev` abierto, lanzar la segunda instancia con `--user-data-dir=<temporal>` (bloqueo de instancia única).
+4. La base local arranca vacía: para entrar hay que crear una cuenta con una invitación insertada en esa base (la copia desde la nube llega en la fase 5).
+
+**Modo del arranque (fase 2, `apps/desktop/src/main/server-mode.ts`):**
+- El main decide **al arrancar** `cloud` o `local`: con `MANGIAR_LOCAL_SERVER=1`, o con `serverMode: "local"` guardado en electron-store (`mangiar-config.json`), que es lo que va a escribir el interruptor.
+- Si es `local`, levanta el servidor local **antes** de abrir la ventana. Si no levanta, avisa y sigue en `cloud`: nunca deja una app inservible.
+- La config viaja al preload por `webPreferences.additionalArguments` (`--mangiar-runtime=<json>`). El preload expone `window.electron.runtime = { mode, apiBaseUrl, setMode }`; `setMode` guarda el modo y **reinicia la app** (`runtime:set-mode`). Cambiar de modo siempre implica reiniciar: nunca queda una pantalla a medio camino entre dos bases.
+- `api-client.ts` y `socket.ts` resuelven la URL así: `window.electron.runtime.apiBaseUrl` → `VITE_API_URL` → relativa. **Un mismo build sirve para la nube y para el servidor local** (verificado con el `.exe`: compilado con una URL de nube inventada, en modo local REST y WebSocket fueron solo a `127.0.0.1:39100`).
+- **La sesión se guarda separada por modo:** `mangiar-auth` (nube, la clave de siempre) y `mangiar-auth:local`. Un token de un lado no sirve en el otro (otras claves JWT), y al volver a la nube la sesión sigue ahí.
 
 **Piezas** (todo escucha solo en `127.0.0.1`):
 
@@ -108,7 +115,7 @@ Sirven para que el modo offline siga siendo viable sin reescrituras. Romper algu
 3. **Nada de dependencias duras nuevas de Redis, Bull ni servicios externos en flujos CORE.** El estado efímero va por `KeyValueStore` (`src/common/kv/`), nunca por un cliente Redis directo: si algo no entra en esa interfaz (`get`, `setWithTtl`, `setIfAbsent`, `compareAndDelete`), no va. Bull ya no existe.
 4. **Toda funcionalidad que necesite internet** (mails, AFIP, pagos como MercadoPago, mapas o geocoding, webhooks) tiene que **degradarse con un mensaje claro** en modo offline y **nunca bloquear el cierre de una venta**. Es el mismo criterio que la degradación por módulos de `mangiar-architecture`.
 5. **Postgres sí, extensiones no:** el SQL crudo con funciones estándar de Postgres está bien, pero nada de extensiones (PostGIS, `pg_trgm`, etc.) sin confirmar que el Postgres embebido las trae.
-6. **Solo `apps/app/src/lib/api-client.ts` y `socket.ts` leen `VITE_API_URL`.** Todo lo demás usa `apiClient`, `absoluteApiBaseUrl()` o el socket singleton. En el modo offline esa URL pasa a definirse al ejecutar, y tiene que cambiarse en un solo lugar.
+6. **Solo `apps/app/src/lib/api-client.ts` y `socket.ts` resuelven la URL de la API** (`window.electron.runtime.apiBaseUrl` → `VITE_API_URL`). Todo lo demás usa `apiClient`, `absoluteApiBaseUrl()` o el socket singleton. Lo mismo para todo estado persistido que dependa del servidor: si queda guardado en el escritorio, va separado por modo, como la sesión.
 7. **No guardar archivos en el disco del servidor** (uploads) sin un plan de sincronización. Hoy no hay ninguno.
 8. **Un secreto nuevo, por defecto, no baja a la PC del local.** Si hace falta offline, justificarlo en esta skill.
 9. **La app de escritorio no carga recursos de internet** (imágenes, fuentes, scripts de CDN): todo va incluido en el build de `apps/app`. La web pública (`apps/web`) sí puede, porque necesita internet igual.
