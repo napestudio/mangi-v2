@@ -5,6 +5,9 @@ dist
 *.log
 .env
 .env.local
+# Secretos de producción del servidor (cualquier variante); el ejemplo sí va al repo
+deploy/.env*
+!deploy/.env.example
 apps/desktop/dist
 apps/desktop/out
 apps/desktop/release
