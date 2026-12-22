@@ -1,0 +1,26 @@
+{
+  "name": "web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 4321",
+    "build": "astro build",
+    "start": "node dist/server/entry.mjs",
+    "typecheck": "astro check",
+    "lint": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.2.1",
+    "@mangiar/shared": "workspace:*",
+    "astro": "^7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@mangiar/tsconfig": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  }
+}

@@ -38,6 +38,15 @@ export const moveTableSchema = z.object({
 });
 export type MoveTablePayload = z.infer<typeof moveTableSchema>;
 
+/** `PATCH /tables/positions` — guardado por lote del editor de plano. */
+export const moveTablesSchema = z.object({
+  positions: z
+    .array(z.object({ id: z.string(), posX: z.number().min(0), posY: z.number().min(0) }))
+    .min(1)
+    .max(500),
+});
+export type MoveTablesPayload = z.infer<typeof moveTablesSchema>;
+
 export const updateTableStatusSchema = z.object({
   status: z.nativeEnum(TableStatus),
 });

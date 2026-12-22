@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { isAxiosError } from "axios";
-import { FolderOpen, Plus, X } from "lucide-react";
+import { FolderOpen, Plus, Search, X } from "lucide-react";
+import { StockSection } from "@/components/inventory/StockSection";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,14 @@ import { useModules } from "@/hooks/useModules";
 import { apiClient, type ApiEnvelope } from "@/lib/api-client";
 import { formatPrice } from "@/lib/currency";
 import { PRICE_TYPE_LABELS, PRODUCT_TAG_LABELS } from "@/lib/labels";
+import {
+  VOLUME_UNIT_LABELS,
+  WEIGHT_UNIT_LABELS,
+  formatQuantity,
+  stockLevel,
+  unitAbbr,
+  unitLabel,
+} from "@/lib/units";
 import { cn } from "@/lib/utils";
 
 interface ProductComponentItem {
@@ -111,20 +120,6 @@ function emptyForm(): ProductFormState {
   };
 }
 
-const WEIGHT_UNIT_LABELS: Record<WeightUnit, string> = {
-  [WeightUnit.KILOGRAM]: "Kilogramo",
-  [WeightUnit.GRAM]: "Gramo",
-  [WeightUnit.POUND]: "Libra",
-  [WeightUnit.OUNCE]: "Onza",
-};
-
-const VOLUME_UNIT_LABELS: Record<VolumeUnit, string> = {
-  [VolumeUnit.LITER]: "Litro",
-  [VolumeUnit.MILLILITER]: "Mililitro",
-  [VolumeUnit.GALLON]: "Galón",
-  [VolumeUnit.FLUID_OUNCE]: "Onza líquida",
-};
-
 function toPayload(state: ProductFormState) {
   const basePrice = state.prices[PriceType.DINE_IN];
   const prices = state.differentiatedPrices
@@ -168,6 +163,12 @@ function toCreatePayload(state: ProductFormState, isActive: boolean) {
   };
 }
 
+const NO_CATEGORY = "__none__";
+
+function normalize(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 function extractErrorMessage(error: unknown, fallback: string): string {
   if (isAxiosError<{ error?: string }>(error)) {
     return error.response?.data?.error ?? fallback;
@@ -175,7 +176,7 @@ function extractErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export const Route = createFileRoute("/_app/menu/products/")({
+export const Route = createFileRoute("/_app/inventory/products/")({
   component: ProductsPage,
 });
 
@@ -191,7 +192,9 @@ function ProductsPage() {
 
   const [isCreating, setIsCreating] = useState(false);
   const [form, setForm] = useState<ProductFormState>(emptyForm());
-  const [panelMode, setPanelMode] = useState<"info" | "edit">("info");
+  const [panelMode, setPanelMode] = useState<"info" | "edit" | "stock">("info");
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [showCategories, setShowCategories] = useState(false);
   const [categoryForm, setCategoryForm] = useState<CategoryFormState>(emptyCategoryForm());
@@ -213,6 +216,16 @@ function ProductsPage() {
   });
 
   const selectedProduct = products?.find((product) => product.id === panel.selected) ?? null;
+
+  const filteredProducts = useMemo(() => {
+    const term = normalize(search.trim());
+    return (products ?? []).filter(
+      (product) =>
+        (!term || normalize(product.name).includes(term)) &&
+        (!categoryFilter ||
+          (categoryFilter === NO_CATEGORY ? !product.categoryId : product.categoryId === categoryFilter)),
+    );
+  }, [products, search, categoryFilter]);
 
   function syncFormFromProduct(selected: ProductListItem) {
     const dineIn = selected.prices.find((price) => price.type === PriceType.DINE_IN)?.price ?? "";
@@ -287,6 +300,22 @@ function ProductsPage() {
       void queryClient.invalidateQueries({ queryKey: ["products"] });
       closePanel();
       toast.show({ message: "Producto eliminado correctamente.", variant: "success" });
+    },
+  });
+
+  // PATCH mínimo: `ProductsService.update()` solo recrea precios/componentes si vienen en el DTO, así
+  // que activar/desactivar el seguimiento no toca nada más. Desactivarlo NO borra el stock cargado
+  // ni su historial: el producto pasa a "Siempre disponible" y, si se reactiva, sigue desde ese valor.
+  const toggleTracking = useMutation({
+    mutationFn: async ({ productId, trackStock }: { productId: string; trackStock: boolean }) => {
+      await apiClient.patch(`/products/${productId}`, trackStock ? { trackStock, unitType: UnitType.UNIT } : { trackStock });
+    },
+    onSuccess: (_data, { trackStock }) => {
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+      toast.show({
+        message: trackStock ? "Seguimiento de stock activado." : "Seguimiento de stock desactivado.",
+        variant: "success",
+      });
     },
   });
 
@@ -430,6 +459,11 @@ function ProductsPage() {
                 Borrador
               </span>
             )}
+            {inventoryActive && row.original.trackStock && stockLevel(row.original.stock, row.original.minStock) === "low" && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-amber-700">
+                Stock bajo
+              </span>
+            )}
           </span>
         ),
       },
@@ -453,7 +487,21 @@ function ProductsPage() {
       base.push({
         id: "stock",
         header: "Stock",
-        cell: ({ row }) => (row.original.trackStock ? row.original.stock : "—"),
+        cell: ({ row }) => {
+          const product = row.original;
+          if (!product.trackStock) return <span className="text-green-700">Siempre disponible</span>;
+          const level = stockLevel(product.stock, product.minStock);
+          return (
+            <span
+              className={cn(
+                "font-medium",
+                level === "out" ? "text-red-600" : level === "low" ? "text-amber-700" : "text-neutral-900",
+              )}
+            >
+              {formatQuantity(product.stock)} {unitAbbr(product)}
+            </span>
+          );
+        },
       });
     }
     return base;
@@ -473,12 +521,39 @@ function ProductsPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
+          <Input
+            placeholder="Buscar producto"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="pl-9"
+            aria-label="Buscar producto"
+          />
+        </div>
+        <select
+          className="h-10 rounded-md border border-neutral-300 bg-white px-3 text-sm"
+          value={categoryFilter}
+          onChange={(event) => setCategoryFilter(event.target.value)}
+          aria-label="Filtrar por categoría"
+        >
+          <option value="">Todas las categorías</option>
+          {(categories ?? []).map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+          <option value={NO_CATEGORY}>Sin categoría</option>
+        </select>
+      </div>
+
       <DataTable
         columns={columns}
-        data={products ?? []}
+        data={filteredProducts}
         isLoading={isLoading}
         onRowClick={openExisting}
-        emptyMessage="No hay productos todavía."
+        emptyMessage={products && products.length > 0 ? "Ningún producto coincide con la búsqueda." : "No hay productos todavía."}
         className="flex-1"
       />
 
@@ -494,7 +569,27 @@ function ProductsPage() {
           selectedProduct && (
             <div className="flex h-full min-h-0 flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-                {panelMode === "info" && <ProductInfoView product={selectedProduct} />}
+                {panelMode === "info" && (
+                  <div className="flex flex-col gap-4">
+                    <ProductInfoView product={selectedProduct} />
+                    {inventoryActive && (
+                      <ProductStockSummary
+                        product={selectedProduct}
+                        onToggle={() =>
+                          toggleTracking.mutate({ productId: selectedProduct.id, trackStock: !selectedProduct.trackStock })
+                        }
+                        toggling={toggleTracking.isPending}
+                      />
+                    )}
+                  </div>
+                )}
+                {panelMode === "stock" && inventoryActive && selectedProduct.trackStock && (
+                  <StockSection
+                    productId={selectedProduct.id}
+                    currentStock={selectedProduct.stock}
+                    invalidateKey={["products"]}
+                  />
+                )}
                 {panelMode === "edit" && (
                   <div className="flex flex-col gap-6">
                     <ProductForm form={form} setForm={setForm} categories={categories ?? []} componentOptions={componentOptions} />
@@ -541,11 +636,21 @@ function ProductsPage() {
                       <Button size="sm" className="flex-1" onClick={openEdit}>
                         Editar
                       </Button>
+                      {inventoryActive && selectedProduct.trackStock && (
+                        <Button size="sm" variant="outline" className="flex-1" onClick={() => setPanelMode("stock")}>
+                          Ajustar stock
+                        </Button>
+                      )}
                       <Button size="sm" variant="destructive" onClick={() => setConfirmingDelete(true)}>
                         Eliminar
                       </Button>
                     </>
                   ))}
+                {panelMode === "stock" && (
+                  <Button size="sm" variant="ghost" className="flex-1" onClick={() => setPanelMode("info")}>
+                    Volver al detalle
+                  </Button>
+                )}
                 {panelMode === "edit" && (
                   <>
                     <Button size="sm" variant="ghost" className="flex-1" onClick={() => setPanelMode("info")}>
@@ -632,12 +737,6 @@ interface FieldsProps {
   setForm: React.Dispatch<React.SetStateAction<ProductFormState>>;
 }
 
-function stockUnitLabel(product: ProductListItem): string {
-  if (product.unitType === UnitType.WEIGHT && product.weightUnit) return WEIGHT_UNIT_LABELS[product.weightUnit];
-  if (product.unitType === UnitType.VOLUME && product.volumeUnit) return VOLUME_UNIT_LABELS[product.volumeUnit];
-  return "unidades";
-}
-
 function ProductInfoView({ product }: { product: ProductListItem }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -706,13 +805,44 @@ function ProductInfoView({ product }: { product: ProductListItem }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
 
-      <div>
+/** Bloque de stock dentro del detalle (solo con `Module.INVENTORY`): valor actual + botón para
+ * activar/desactivar el seguimiento. "Ajustar stock" vive en el footer del panel (modo "stock"). */
+function ProductStockSummary({
+  product,
+  onToggle,
+  toggling,
+}: {
+  product: ProductListItem;
+  onToggle: () => void;
+  toggling: boolean;
+}) {
+  const level = product.trackStock ? stockLevel(product.stock, product.minStock) : "ok";
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-neutral-200 bg-white p-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium uppercase text-neutral-500">Stock</p>
-        <p className="text-neutral-900">
-          {product.trackStock ? `${product.stock} ${stockUnitLabel(product)}` : "Sin control de stock"}
-        </p>
+        <Button size="sm" variant="ghost" onClick={onToggle} disabled={toggling}>
+          {product.trackStock ? "Desactivar seguimiento" : "Activar seguimiento"}
+        </Button>
       </div>
+      {product.trackStock ? (
+        <p
+          className={cn(
+            "text-lg font-semibold",
+            level === "out" ? "text-red-600" : level === "low" ? "text-amber-700" : "text-neutral-900",
+          )}
+        >
+          {formatQuantity(product.stock)} {unitLabel(product)}
+          {level === "out" && <span className="ml-2 text-xs font-medium text-red-600">Sin stock</span>}
+          {level === "low" && <span className="ml-2 text-xs font-medium text-amber-700">Stock bajo</span>}
+        </p>
+      ) : (
+        <p className="text-neutral-600">Siempre disponible: este producto no controla stock.</p>
+      )}
     </div>
   );
 }

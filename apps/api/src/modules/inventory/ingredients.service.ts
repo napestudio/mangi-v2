@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import type { Ingredient as PrismaIngredient } from "../../../generated/prisma/client";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma, type Ingredient as PrismaIngredient } from "../../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import type { CreateIngredientDto } from "./dto/create-ingredient.dto";
 import type { UpdateIngredientDto } from "./dto/update-ingredient.dto";
@@ -31,6 +31,15 @@ export class IngredientsService {
 
   async remove(restaurantId: string, id: string): Promise<void> {
     await this.findOne(restaurantId, id);
-    await this.prisma.ingredient.delete({ where: { id } });
+    try {
+      await this.prisma.ingredient.delete({ where: { id } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new ConflictException(
+          "No se puede eliminar este ingrediente porque tiene movimientos de stock, compras u otros registros asociados.",
+        );
+      }
+      throw error;
+    }
   }
 }

@@ -39,6 +39,11 @@ class EnvironmentVariables {
   @IsString()
   APP_URL?: string;
 
+  /** URL pública de `apps/web`, ej. `https://mangiar.com.ar` — base de los QR de las cartas. */
+  @IsOptional()
+  @IsString()
+  PUBLIC_WEB_URL?: string;
+
   @IsOptional()
   @IsString()
   RESEND_API_KEY?: string;
@@ -65,7 +70,7 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
   }
 
   if (validatedConfig.NODE_ENV === "production") {
-    for (const key of ["APP_URL", "RESEND_API_KEY", "MAIL_FROM"] as const) {
+    for (const key of ["APP_URL", "PUBLIC_WEB_URL", "RESEND_API_KEY", "MAIL_FROM"] as const) {
       if (!validatedConfig[key]) problems.push(`${key} is required when NODE_ENV=production`);
     }
     if (validatedConfig.JWT_ACCESS_SECRET.length < 32 || validatedConfig.JWT_REFRESH_SECRET.length < 32) {

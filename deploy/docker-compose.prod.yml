@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       APP_URL: https://${APP_DOMAIN}
+      # Web pública (apps/web): base de los QR de las cartas.
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN}
       # app://mangiar = origen fijo del instalador de escritorio (protocolo propio de Electron).
       CORS_ORIGIN: https://${APP_DOMAIN},app://mangiar
     depends_on:
@@ -53,6 +55,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # Web pública (Astro SSR): home de venta + /<slug>/carta. Le pega a la API por la red interna
+  # (sin pasar por Caddy), así que no necesita CORS.
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: mangiar-web:latest
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:3000
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN}
+    depends_on:
+      - api
 
   caddy:
     image: caddy:2-alpine
@@ -64,6 +80,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
       API_DOMAIN: ${API_DOMAIN}
+      WEB_DOMAIN: ${WEB_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${WEB_ROOT:-/srv/mangiar/web}:/srv/web:ro
@@ -72,6 +89,7 @@ services:
       - caddy_config:/config
     depends_on:
       - api
+      - web
 
 volumes:
   pg_data:

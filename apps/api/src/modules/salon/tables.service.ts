@@ -10,6 +10,7 @@ import type {
 import { PrismaService } from "../../prisma/prisma.service";
 import type { CreateTableDto } from "./dto/create-table.dto";
 import type { MoveTableDto } from "./dto/move-table.dto";
+import type { MoveTablesDto } from "./dto/move-tables.dto";
 import type { UpdateTableDto } from "./dto/update-table.dto";
 import type { UpdateTableStatusDto } from "./dto/update-table-status.dto";
 
@@ -117,6 +118,22 @@ export class TablesService {
   async move(restaurantId: string, id: string, dto: MoveTableDto): Promise<PrismaTable> {
     await this.findOne(restaurantId, id);
     return this.prisma.table.update({ where: { id }, data: dto });
+  }
+
+  /**
+   * Guarda varias posiciones de una vez (una request, una transacción) — el editor de plano
+   * acumula los movimientos y los manda por lote en vez de un PATCH por cada arrastre.
+   */
+  async moveMany(restaurantId: string, dto: MoveTablesDto): Promise<{ updated: number }> {
+    const ids = [...new Set(dto.positions.map((position) => position.id))];
+    const owned = await this.prisma.table.count({ where: { id: { in: ids }, restaurantId } });
+    if (owned !== ids.length) {
+      throw new NotFoundException("Alguna de las mesas no existe");
+    }
+    await this.prisma.$transaction(
+      dto.positions.map(({ id, posX, posY }) => this.prisma.table.update({ where: { id }, data: { posX, posY } })),
+    );
+    return { updated: dto.positions.length };
   }
 
   async updateStatus(restaurantId: string, id: string, dto: UpdateTableStatusDto): Promise<PrismaTable> {

@@ -56,6 +56,9 @@ enum AuditAction {
   USER_DELETED
   PASSWORD_RESET_REQUESTED
   PASSWORD_RESET_COMPLETED
+  MENU_CREATED
+  MENU_UPDATED
+  MENU_DELETED
 }
 
 enum SubscriptionStatus {
@@ -627,12 +630,14 @@ model ProductModifierGroup {
 
 // ─── MENUS ───────────────────────────────────────────────────────────────────
 
+/// Carta (QR) del restaurante. `slug` se fija al crearla y nunca se regenera al renombrar: es parte
+/// de la URL pública (`/<restaurant.slug>/carta/<slug>`) que queda impresa en los QR.
 model Menu {
   id            String     @id @default(cuid())
   name          String
+  slug          String
   description   String?
   isActive      Boolean    @default(true)
-  isPublic      Boolean    @default(false)
   priceType     PriceType  @default(DINE_IN)
   availableDays Int[]
   startTime     String?
@@ -645,9 +650,11 @@ model Menu {
   sections       MenuSection[]
   deliveryConfig DeliveryConfig[]
 
+  @@unique([restaurantId, slug])
   @@index([restaurantId])
 }
 
+/// Grupo de una carta (ej. "Desayunos"). Puede mezclar productos de cualquier categoría.
 model MenuSection {
   id          String  @id @default(cuid())
   name        String
@@ -656,39 +663,35 @@ model MenuSection {
   menu        Menu    @relation(fields: [menuId], references: [id], onDelete: Cascade)
   menuId      String
 
-  itemGroups MenuItemGroup[]
-  items      MenuItem[]
+  items MenuItem[]
 
   @@index([menuId])
 }
 
-model MenuItemGroup {
-  id          String      @id @default(cuid())
-  name        String
-  description String?
-  sortOrder   Int         @default(0)
-  section     MenuSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  sectionId   String
-
-  items MenuItem[]
-
-  @@index([sectionId])
+/// Tipo de elemento dentro de un grupo de carta: un producto, o un texto libre (aclaraciones tipo
+/// "Todos los desayunos incluyen jugo"). Los dos se ordenan juntos con `sortOrder`.
+enum MenuItemType {
+  PRODUCT
+  TEXT
 }
 
 model MenuItem {
-  id            String         @id @default(cuid())
-  product       Product        @relation(fields: [productId], references: [id])
-  productId     String
-  section       MenuSection    @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  id            String       @id @default(cuid())
+  type          MenuItemType @default(PRODUCT)
+  /// Solo para `PRODUCT` (null en `TEXT`).
+  product       Product?     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId     String?
+  /// Solo para `TEXT`.
+  text          String?
+  section       MenuSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   sectionId     String
-  group         MenuItemGroup? @relation(fields: [groupId], references: [id])
-  groupId       String?
-  sortOrder     Int            @default(0)
-  priceOverride Decimal?       @db.Decimal(10, 2)
+  sortOrder     Int          @default(0)
+  priceOverride Decimal?     @db.Decimal(10, 2)
   nameOverride  String?
   descOverride  String?
-  isAvailable   Boolean        @default(true)
+  isAvailable   Boolean      @default(true)
 
+  @@unique([sectionId, productId])
   @@index([sectionId])
   @@index([productId])
 }
@@ -1061,7 +1064,7 @@ model DeliveryConfig {
   minOrderAmount   Decimal?   @db.Decimal(10, 2)
   deliveryFee      Decimal    @default(0) @db.Decimal(10, 2)
   estimatedMinutes Int?
-  menu             Menu?      @relation(fields: [menuId], references: [id])
+  menu             Menu?      @relation(fields: [menuId], references: [id], onDelete: SetNull)
   menuId           String?
   notes            String?
 

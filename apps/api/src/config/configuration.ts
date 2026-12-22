@@ -6,6 +6,8 @@ export interface AppConfig {
   corsOrigins: string[];
   /** URL pública de `apps/app` — base de los links que van en los mails (invitación, reset). */
   appUrl: string;
+  /** URL pública de `apps/web` (dominio raíz) — base de los links/QR de las cartas. */
+  publicWebUrl: string;
   redisUrl: string;
   jwt: {
     accessSecret: string;
@@ -36,6 +38,7 @@ export default (): { app: AppConfig } => {
       port: parseInt(process.env["PORT"] ?? "3000", 10),
       corsOrigins: parseCorsOrigins(process.env["CORS_ORIGIN"]),
       appUrl: (process.env["APP_URL"] ?? "http://localhost:5173").replace(/\/+$/, ""),
+      publicWebUrl: (process.env["PUBLIC_WEB_URL"] ?? "http://localhost:4321").replace(/\/+$/, ""),
       redisUrl: process.env["REDIS_URL"] ?? "redis://localhost:6379",
       jwt: {
         accessSecret: process.env["JWT_ACCESS_SECRET"] ?? "",

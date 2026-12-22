@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deploy de Mangiar en el servidor. Correr desde cualquier lado: ./deploy/deploy.sh
 #  1. Trae `main`.
-#  2. Rebuildea y levanta la API (las migraciones corren solas al arrancar el contenedor).
+#  2. Rebuildea y levanta la API (las migraciones corren solas al arrancar el contenedor) y la web
+#     pública (apps/web, Astro SSR).
 #  3. Buildea la web (apps/app) dentro de un contenedor de Node y la publica para Caddy.
 set -euo pipefail
 
@@ -23,8 +24,10 @@ git fetch origin
 git checkout main
 git pull --ff-only origin main
 
-echo "==> API: build + up"
-"${COMPOSE[@]}" build api
+[ -n "${WEB_DOMAIN:-}" ] || { echo "Falta WEB_DOMAIN en $ENV_FILE (dominio de la web pública / QR de cartas)"; exit 1; }
+
+echo "==> API + web pública: build + up"
+"${COMPOSE[@]}" build api web
 "${COMPOSE[@]}" up -d
 
 echo "==> Web: build con VITE_API_URL=https://${API_DOMAIN}"

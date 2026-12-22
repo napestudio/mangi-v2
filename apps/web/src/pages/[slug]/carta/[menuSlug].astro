@@ -1,0 +1,116 @@
+---
+import { MenuItemType, formatPrice, type PublicMenu } from "@mangiar/shared";
+import MangiarFooter from "../../../components/MangiarFooter.astro";
+import NotAvailable from "../../../components/NotAvailable.astro";
+import RestaurantHeader from "../../../components/RestaurantHeader.astro";
+import PublicLayout from "../../../layouts/PublicLayout.astro";
+import { ApiNotFoundError, apiGet, safeClientAddress, safeHexColor } from "../../../lib/api";
+import { PRODUCT_TAG_LABELS } from "../../../lib/labels";
+
+const slug = Astro.params.slug ?? "";
+const menuSlug = Astro.params.menuSlug ?? "";
+
+let data: PublicMenu | null = null;
+try {
+  data = await apiGet<PublicMenu>(
+    `/public/restaurants/${encodeURIComponent(slug)}/menus/${encodeURIComponent(menuSlug)}`,
+    safeClientAddress(() => Astro.clientAddress),
+  );
+} catch (error) {
+  if (!(error instanceof ApiNotFoundError)) throw error;
+}
+
+if (!data) Astro.response.status = 404;
+// Un minuto de caché: los cambios de la carta (precios, productos) se ven casi enseguida.
+Astro.response.headers.set("Cache-Control", "public, max-age=60");
+const accent = safeHexColor(data?.restaurant.primaryColor ?? null);
+const sectionAnchor = (id: string) => `grupo-${id}`;
+---
+
+{
+  !data ? (
+    <NotAvailable
+      title="Carta no disponible"
+      message="Esta carta no existe o el restaurante la desactivó por el momento."
+    />
+  ) : (
+    <PublicLayout
+      title={`${data.menu.name} · ${data.restaurant.name}`}
+      description={data.restaurant.description ?? `Carta de ${data.restaurant.name}: ${data.menu.sections.map((section) => section.name).join(", ")}.`}
+      image={data.restaurant.logo}
+      accent={accent}
+    >
+      <RestaurantHeader restaurant={data.restaurant} subtitle={data.menu.name} />
+
+      {data.menu.sections.length > 1 && (
+        <nav
+          aria-label="Grupos de la carta"
+          class="sticky top-0 z-10 border-b border-neutral-200 bg-neutral-50/95 backdrop-blur"
+        >
+          <ul class="mx-auto flex max-w-2xl gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
+            {data.menu.sections.map((section) => (
+              <li class="shrink-0">
+                <a
+                  href={`#${sectionAnchor(section.id)}`}
+                  class="block rounded-full bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm hover:text-[var(--accent)]"
+                >
+                  {section.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      <main class="mx-auto flex max-w-2xl flex-col gap-8 px-4 pt-4">
+        {data.menu.sections.length === 0 ? (
+          <p class="rounded-2xl bg-white p-6 text-center text-sm text-neutral-500 shadow-sm">
+            Esta carta todavía no tiene productos.
+          </p>
+        ) : (
+          data.menu.sections.map((section) => (
+            <section id={sectionAnchor(section.id)} class="scroll-mt-20">
+              <h2 class="mb-3 text-lg font-semibold text-neutral-900">{section.name}</h2>
+              <ul class="flex flex-col gap-3">
+                {section.items.map((product) =>
+                  product.type === MenuItemType.TEXT ? (
+                    <li class="whitespace-pre-line px-1 text-sm italic text-neutral-500">{product.text}</li>
+                  ) : (
+                  <li class="flex gap-4 rounded-2xl bg-white p-4 shadow-sm">
+                    <div class="flex min-w-0 flex-1 flex-col gap-1">
+                      <h3 class="font-medium text-neutral-900">{product.name}</h3>
+                      {product.description && (
+                        <p class="line-clamp-3 text-sm text-neutral-500">{product.description}</p>
+                      )}
+                      {product.tags.length > 0 && (
+                        <ul class="mt-1 flex flex-wrap gap-1">
+                          {product.tags.map((tag) => (
+                            <li class="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] text-neutral-600">
+                              {PRODUCT_TAG_LABELS[tag]}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p class="mt-auto pt-1 font-semibold text-[var(--accent)]">{formatPrice(product.price)}</p>
+                    </div>
+                    {product.image && (
+                      <img
+                        src={product.image}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        class="h-24 w-24 shrink-0 rounded-xl object-cover"
+                      />
+                    )}
+                  </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          ))
+        )}
+      </main>
+      <MangiarFooter />
+    </PublicLayout>
+  )
+}

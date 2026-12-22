@@ -11,6 +11,7 @@ import { requireRestaurantId } from "../../common/require-restaurant-id";
 import type { RequestUser } from "../../common/types/request-user.type";
 import { CreateTableDto } from "./dto/create-table.dto";
 import { MoveTableDto } from "./dto/move-table.dto";
+import { MoveTablesDto } from "./dto/move-tables.dto";
 import { UpdateTableDto } from "./dto/update-table.dto";
 import { UpdateTableStatusDto } from "./dto/update-table-status.dto";
 import { TablesService } from "./tables.service";
@@ -38,6 +39,15 @@ export class TablesController {
   @Post()
   create(@CurrentUser() user: RequestUser, @Body() dto: CreateTableDto) {
     return this.tablesService.create(requireRestaurantId(user), dto);
+  }
+
+  // Declarado antes de `PATCH :id` a propósito: Express matchea en orden de registro y
+  // ":id" se tragaría "positions".
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @Patch("positions")
+  moveMany(@CurrentUser() user: RequestUser, @Body() dto: MoveTablesDto) {
+    return this.tablesService.moveMany(requireRestaurantId(user), dto);
   }
 
   @UseGuards(RolesGuard)

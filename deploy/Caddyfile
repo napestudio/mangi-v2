@@ -1,4 +1,4 @@
-# HTTPS automático (Let's Encrypt) para los dos dominios. Los registros DNS A de ambos tienen
+# HTTPS automático (Let's Encrypt) para los tres dominios. Los registros DNS A de todos tienen
 # que apuntar a la IP del servidor ANTES del primer arranque, o Caddy no puede pedir el certificado.
 
 {$API_DOMAIN} {
@@ -26,4 +26,11 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# Web pública (apps/web, Astro SSR): home de venta + páginas por restaurante (/<slug>/carta).
+# Caddy agrega X-Forwarded-For; la web lo reenvía a la API para el límite por IP de los endpoints públicos.
+{$WEB_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:4321
 }

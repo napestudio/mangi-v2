@@ -1,0 +1,40 @@
+---
+import type { PublicRestaurant } from "@mangiar/shared";
+
+interface Props {
+  restaurant: PublicRestaurant;
+  subtitle?: string;
+}
+
+const { restaurant, subtitle } = Astro.props;
+const location = [restaurant.address, restaurant.city].filter(Boolean).join(", ");
+const instagram = restaurant.instagram?.replace(/^@/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/\/$/, "");
+---
+
+<header class="mx-auto flex max-w-2xl items-center gap-4 px-4 pb-4 pt-8">
+  {
+    restaurant.logo ? (
+      <img src={restaurant.logo} alt="" class="h-16 w-16 shrink-0 rounded-2xl border border-neutral-200 bg-white object-cover" />
+    ) : (
+      <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-2xl font-semibold text-white">
+        {restaurant.name.charAt(0).toUpperCase()}
+      </span>
+    )
+  }
+  <div class="min-w-0">
+    <h1 class="truncate text-2xl font-semibold text-neutral-900">{restaurant.name}</h1>
+    {subtitle && <p class="text-sm font-medium text-[var(--accent)]">{subtitle}</p>}
+    {
+      (location || instagram) && (
+        <p class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-neutral-500">
+          {location && <span>{location}</span>}
+          {instagram && (
+            <a href={`https://instagram.com/${instagram}`} class="hover:text-neutral-900" rel="noopener noreferrer" target="_blank">
+              @{instagram}
+            </a>
+          )}
+        </p>
+      )
+    }
+  </div>
+</header>

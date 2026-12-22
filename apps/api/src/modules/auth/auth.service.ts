@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, type JwtSignOptions } from "@nestjs/jwt";
-import { Module } from "@mangiar/shared";
+import { Module, RESERVED_SLUGS } from "@mangiar/shared";
 import type { AuthResponse } from "@mangiar/shared";
 import * as bcrypt from "bcrypt";
 import type Redis from "ioredis";
@@ -43,7 +43,8 @@ export class AuthService {
       this.prisma.restaurant.findUnique({ where: { slug } }),
       this.prisma.user.findUnique({ where: { email: dto.email } }),
     ]);
-    if (existingSlug) throw new ConflictException("Restaurant slug already in use");
+    // Un slug reservado chocaría con una ruta propia de la web pública (apps/web), ej. /carta.
+    if (existingSlug || RESERVED_SLUGS.includes(slug)) throw new ConflictException("Restaurant slug already in use");
     if (existingEmail) throw new ConflictException("Email already in use");
 
     const passwordHash = await bcrypt.hash(dto.password, 10);

@@ -1,0 +1,19 @@
+---
+import PublicLayout from "../layouts/PublicLayout.astro";
+import MangiarFooter from "./MangiarFooter.astro";
+
+interface Props {
+  title: string;
+  message: string;
+}
+
+const { title, message } = Astro.props;
+---
+
+<PublicLayout title={`${title} · Mangi.ar`} noindex>
+  <main class="mx-auto flex min-h-[70dvh] max-w-md flex-col items-center justify-center gap-3 px-6 text-center">
+    <h1 class="text-xl font-semibold text-neutral-900">{title}</h1>
+    <p class="text-sm text-neutral-500">{message}</p>
+  </main>
+  <MangiarFooter />
+</PublicLayout>

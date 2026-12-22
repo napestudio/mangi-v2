@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, globalShortcut, Menu, net, protocol } from "electron";
-import { autoUpdater } from "electron-updater";
 import { registerIpcHandlers } from "./ipc-handlers";
+import { registerUpdates } from "./updates";
 
 const isDev = process.env["NODE_ENV"] === "development";
 
@@ -16,9 +16,6 @@ const isDev = process.env["NODE_ENV"] === "development";
 const APP_SCHEME = "app";
 const APP_HOST = "mangiar";
 const APP_ENTRY_URL = `${APP_SCHEME}://${APP_HOST}/index.html`;
-
-/** Cada cuánto vuelve a buscar actualizaciones: un POS suele quedar abierto todo el día. */
-const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -66,19 +63,6 @@ function createWindow(): void {
   }
 }
 
-function startAutoUpdates(): void {
-  // Solo en la app instalada: busca en `publish.url` de electron-builder.json (el servidor),
-  // descarga en segundo plano y la versión nueva se instala al cerrar la app.
-  if (!app.isPackaged) return;
-  const check = (): void => {
-    autoUpdater.checkForUpdatesAndNotify().catch((error: unknown) => {
-      console.error("Auto-update check failed:", error);
-    });
-  };
-  check();
-  setInterval(check, UPDATE_CHECK_INTERVAL_MS);
-}
-
 // Una sola instancia: con dos ventanas abiertas, las dos reciben cada `print:job` por el socket
 // y el ticket sale impreso dos veces.
 if (!app.requestSingleInstanceLock()) {
@@ -96,8 +80,9 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     registerAppProtocol();
     registerIpcHandlers();
+    // Actualizaciones: las descarga/instala el ADMIN desde Configuración → Versión (ver updates.ts).
+    registerUpdates();
     createWindow();
-    startAutoUpdates();
 
     if (isDev) {
       globalShortcut.register("F12", () => {

@@ -34,6 +34,11 @@ Emisión manual (nunca automática) de comprobantes electrónicos vía ARCA (ex 
 - Cambiar certificado, clave, CUIT o ambiente en `update()` **borra el token WSAA cacheado** (pertenece a ese par CUIT+cert+ambiente).
 - **`withLock` del session store es un lock real en Redis** (`SET NX PX 30000` + reintentos + liberación con script Lua que solo borra si el dueño sigue siendo el mismo). Antes era un no-op: dos facturas simultáneas pedían cada una un TA y ARCA rechaza el segundo ("ya posee un TA válido").
 
+## Modo offline (diseñado, no implementado — ver `mangiar-offline`)
+
+- **En modo offline no se factura** (decisión del usuario, D3): aviso en `/invoices` y al cerrar una venta, botón "Facturar" deshabilitado, y el servidor local rechaza `POST /orders/:id/invoice` con un mensaje claro. La venta se cierra igual porque facturar es opcional. Sin CAEA ni cola de facturas pendientes por ahora.
+- **Los secretos de AFIP no bajan a la PC del local**: la copia excluye `certificate`, `privateKey`, `wsaaToken` y `wsaaSign`, y la nube nunca los pisa al recibir una subida. Cualquier campo secreto nuevo de `FiscalConfiguration` tiene que seguir la misma regla.
+
 ## Limitaciones conocidas
 
 - **Sin validar contra ARCA real**: todo lo de arriba está verificado lógicamente y con un certificado dummy (que falla al parsear, como se espera), pero nunca se emitió un CAE real. Antes de dar por "funcionando" este módulo en producción, hace falta un certificado de homologación real y correr el flujo completo una vez.

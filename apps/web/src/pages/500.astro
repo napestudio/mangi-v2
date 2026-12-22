@@ -1,0 +1,10 @@
+---
+// Se renderiza cuando una página tira (ej. la API no responde). Sin esta página, Astro en
+// producción respondía un redirect raro (`Location: //carta`) en vez de un error legible.
+import NotAvailable from "../components/NotAvailable.astro";
+---
+
+<NotAvailable
+  title="La carta no está disponible en este momento"
+  message="Estamos teniendo un problema para cargarla. Probá de nuevo en unos minutos."
+/>

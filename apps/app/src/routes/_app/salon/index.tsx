@@ -21,8 +21,6 @@ interface SectorItem {
   id: string;
   name: string;
   color: string | null;
-  canvasWidth: number | null;
-  canvasHeight: number | null;
 }
 
 export const Route = createFileRoute("/_app/salon/")({
@@ -128,12 +126,11 @@ function SalonPage() {
         ))}
       </div>
 
-      <div className="flex flex-1 gap-4 overflow-hidden">
-        <div className="flex-1 overflow-auto">
+      {/* min-h-0/min-w-0: el plano scrollea dentro de su propio contenedor (FloorPlanCanvas), nunca la página. */}
+      <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {selectedSector && (
             <FloorPlanCanvas
-              canvasWidth={selectedSector.canvasWidth ?? 1000}
-              canvasHeight={selectedSector.canvasHeight ?? 600}
               tables={tables ?? []}
               onTableClick={panel.open}
               selectedTableId={liveSelected?.id ?? null}

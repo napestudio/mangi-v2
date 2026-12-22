@@ -1,0 +1,5 @@
+---
+// La página propia de cada restaurante todavía no existe: por ahora `/<slug>` lleva a su carta.
+const { slug } = Astro.params;
+return Astro.redirect(`/${encodeURIComponent(slug ?? "")}/carta`, 302);
+---

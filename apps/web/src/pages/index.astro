@@ -1,0 +1,13 @@
+---
+// Placeholder: la home de venta de Mangiar se construye en otra etapa. Por ahora solo marca que
+// el dominio raíz pertenece a la web pública.
+import { BRAND_LOGO_URL } from "@mangiar/shared";
+import PublicLayout from "../layouts/PublicLayout.astro";
+---
+
+<PublicLayout title="Mangi.ar" description="Sistema de gestión para restaurantes.">
+  <main class="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+    <img src={BRAND_LOGO_URL} alt="Mangi.ar" class="h-12 w-auto" />
+    <p class="text-sm text-neutral-500">Muy pronto.</p>
+  </main>
+</PublicLayout>

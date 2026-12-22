@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  /* Color de acento: el `primaryColor` del restaurante si tiene uno (lo pisa el layout), si no el rojo de Mangiar. */
+  --accent: var(--color-red-500);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}

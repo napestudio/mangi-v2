@@ -1,0 +1,67 @@
+---
+import type { PublicMenuList } from "@mangiar/shared";
+import MangiarFooter from "../../../components/MangiarFooter.astro";
+import NotAvailable from "../../../components/NotAvailable.astro";
+import RestaurantHeader from "../../../components/RestaurantHeader.astro";
+import PublicLayout from "../../../layouts/PublicLayout.astro";
+import { ApiNotFoundError, apiGet, safeClientAddress, safeHexColor } from "../../../lib/api";
+
+const slug = Astro.params.slug ?? "";
+
+let data: PublicMenuList | null = null;
+try {
+  data = await apiGet<PublicMenuList>(
+    `/public/restaurants/${encodeURIComponent(slug)}/menus`,
+    safeClientAddress(() => Astro.clientAddress),
+  );
+} catch (error) {
+  if (!(error instanceof ApiNotFoundError)) throw error;
+}
+
+// Con una sola carta activa no hay nada que elegir: se va directo a ella.
+const onlyMenu = data?.menus.length === 1 ? data.menus[0] : undefined;
+if (onlyMenu) {
+  return Astro.redirect(`/${encodeURIComponent(slug)}/carta/${encodeURIComponent(onlyMenu.slug)}`, 302);
+}
+
+if (!data) Astro.response.status = 404;
+Astro.response.headers.set("Cache-Control", "public, max-age=60");
+const accent = safeHexColor(data?.restaurant.primaryColor ?? null);
+---
+
+{
+  !data ? (
+    <NotAvailable title="Restaurante no encontrado" message="Revisá el link o escaneá de nuevo el código QR." />
+  ) : (
+    <PublicLayout
+      title={`Cartas · ${data.restaurant.name}`}
+      description={data.restaurant.description ?? `Cartas de ${data.restaurant.name}.`}
+      image={data.restaurant.logo}
+      accent={accent}
+    >
+      <RestaurantHeader restaurant={data.restaurant} subtitle="Cartas" />
+      <main class="mx-auto max-w-2xl px-4">
+        {data.menus.length === 0 ? (
+          <p class="rounded-2xl bg-white p-6 text-center text-sm text-neutral-500 shadow-sm">
+            Este restaurante todavía no tiene cartas disponibles.
+          </p>
+        ) : (
+          <ul class="flex flex-col gap-3">
+            {data.menus.map((menu) => (
+              <li>
+                <a
+                  href={`/${encodeURIComponent(slug)}/carta/${encodeURIComponent(menu.slug)}`}
+                  class="flex items-center justify-between rounded-2xl bg-white p-5 font-medium text-neutral-900 shadow-sm transition hover:shadow-md"
+                >
+                  {menu.name}
+                  <span aria-hidden="true" class="text-[var(--accent)]">→</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+      <MangiarFooter />
+    </PublicLayout>
+  )
+}

@@ -1,0 +1,43 @@
+---
+import "../styles/global.css";
+import { BRAND_LOGO_URL } from "@mangiar/shared";
+import { PUBLIC_WEB_URL } from "astro:env/server";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Imagen para la preview al compartir el link (logo del restaurante). */
+  image?: string | null;
+  /** Color hex ya validado (ver `safeHexColor`). */
+  accent?: string | null;
+  /** `noindex` para páginas que no tienen sentido en buscadores (404, "no disponible"). */
+  noindex?: boolean;
+}
+
+const { title, description, image, accent, noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, PUBLIC_WEB_URL).toString();
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href={BRAND_LOGO_URL} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    {description && <meta property="og:description" content={description} />}
+    <meta property="og:url" content={canonical} />
+    {image && <meta property="og:image" content={image} />}
+    <meta property="og:locale" content="es_AR" />
+    {accent && <meta name="theme-color" content={accent} />}
+  </head>
+  <body class="min-h-dvh bg-neutral-50 text-neutral-900 antialiased" style={accent ? `--accent: ${accent}` : undefined}>
+    <slot />
+  </body>
+</html>

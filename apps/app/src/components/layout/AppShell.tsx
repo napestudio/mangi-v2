@@ -13,8 +13,8 @@ import {
   CalendarClock,
   ClipboardList,
   FileText,
-  LayoutDashboard,
   Package,
+  LayoutDashboard,
   Receipt,
   Settings,
   ShoppingBag,
@@ -57,19 +57,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: CalendarClock,
     module: Module.RESERVATIONS,
   },
-  { label: "Menú", to: "/menu/products", icon: UtensilsCrossed },
+  { label: "Carta/Menú", to: "/menu", icon: UtensilsCrossed },
+  // Productos es CORE (sin `module`): ABM + stock. Ingredientes depende de su propio módulo.
+  { label: "Productos", to: "/inventory/products", icon: Boxes, roles: ADMIN_MANAGER },
   {
     label: "Ingredientes",
-    to: "/ingredients",
+    to: "/inventory/ingredients",
     icon: Package,
     module: Module.INGREDIENTS,
-    roles: ADMIN_MANAGER,
-  },
-  {
-    label: "Inventario",
-    to: "/inventory/stock",
-    icon: Boxes,
-    module: Module.INVENTORY,
     roles: ADMIN_MANAGER,
   },
   {
@@ -163,7 +158,9 @@ export function AppShell() {
 
   return (
     <div className="flex h-screen flex-col bg-neutral-50">
-      <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-4">
+      {/* minmax(0,1fr): sin esto las columnas laterales no se achican por debajo de su contenido y un nombre de
+          restaurante largo hacía la página más ancha que la ventana (scroll horizontal). */}
+      <header className="grid h-16 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-4">
         <div className="flex min-w-0 items-center gap-2">
           <Logo />
         </div>
@@ -190,9 +187,10 @@ export function AppShell() {
           })}
         </nav>
 
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex min-w-0 items-center justify-end gap-3">
           <div className="hidden min-w-0 items-center gap-2 sm:flex">
-            <span className="truncate text-sm text-neutral-500">
+            {/* Nombres largos se cortan con "…"; el completo queda en el tooltip. */}
+            <span className="truncate text-sm text-neutral-500" title={restaurant?.name ?? "Mangiar"}>
               {restaurant?.name ?? "Mangiar"}
             </span>
             {hoursStatus && (

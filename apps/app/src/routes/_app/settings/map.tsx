@@ -1,12 +1,23 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isAxiosError } from "axios";
-import { Module, TableShape, TableStatus, UserRole } from "@mangiar/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Module, TableShape, TableStatus, UserRole, type MoveTablesPayload } from "@mangiar/shared";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Grid3x3, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { ModuleGuard } from "@/components/guards/ModuleGuard";
 import { RoleGuard } from "@/components/guards/RoleGuard";
-import { FloorPlanCanvas, STATUS_STYLES, type FloorPlanTable } from "@/components/salon/FloorPlanCanvas";
+import {
+  FloorPlanCanvas,
+  STATUS_STYLES,
+  type FloorPlanCanvasHandle,
+  type FloorPlanTable,
+} from "@/components/salon/FloorPlanCanvas";
+import {
+  DEFAULT_TABLE_SIZE_PX,
+  alignAllToGrid,
+  findFreePosition,
+  type LayoutRect,
+} from "@/components/salon/floorPlanLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,8 +37,56 @@ interface SectorItem {
   id: string;
   name: string;
   color: string | null;
-  canvasWidth: number | null;
-  canvasHeight: number | null;
+}
+
+type TablePosition = MoveTablesPayload["positions"][number];
+
+/**
+ * Los movimientos de mesas no se guardan uno por uno: se acumulan y se mandan por lote a
+ * `PATCH /tables/positions`. Se guarda AUTOSAVE_DEBOUNCE_MS después del último movimiento, pero
+ * nunca más tarde que AUTOSAVE_MAX_WAIT_MS desde el primer cambio sin guardar (por si el usuario
+ * reacomoda mesas sin pausa). El botón "Guardar cambios" (o Ctrl+S) fuerza el guardado ya.
+ */
+const AUTOSAVE_DEBOUNCE_MS = 5_000;
+const AUTOSAVE_MAX_WAIT_MS = 30_000;
+
+/** Preferencia "Ajustar a grilla" del editor — es de la PC/navegador, no del restaurante. */
+const SNAP_STORAGE_KEY = "mangiar.floorPlan.snapToGrid";
+
+function readSnapPreference(): boolean {
+  try {
+    return window.localStorage.getItem(SNAP_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeSnapPreference(enabled: boolean): void {
+  try {
+    window.localStorage.setItem(SNAP_STORAGE_KEY, enabled ? "1" : "0");
+  } catch {
+    // Sin localStorage (modo privado, etc.) la preferencia simplemente no se recuerda.
+  }
+}
+
+function postPositions(positions: TablePosition[]) {
+  const payload: MoveTablesPayload = { positions };
+  return apiClient.patch("/tables/positions", payload);
+}
+
+function toLayoutRect(table: FloorPlanTable): LayoutRect {
+  return { id: table.id, x: table.posX, y: table.posY, width: table.width, height: table.height };
+}
+
+/** Aplica posiciones ya guardadas a todas las listas de mesas cacheadas (sector actual y "all"). */
+function patchTablePositions(queryClient: QueryClient, positions: TablePosition[]): void {
+  const byId = new Map(positions.map((position) => [position.id, position]));
+  queryClient.setQueriesData<FloorPlanTable[]>({ queryKey: ["tables"] }, (prev) =>
+    prev?.map((table) => {
+      const saved = byId.get(table.id);
+      return saved ? { ...table, posX: saved.posX, posY: saved.posY } : table;
+    }),
+  );
 }
 
 const SHAPE_LABELS: Record<TableShape, string> = {
@@ -70,6 +129,18 @@ function MapSettingsPage() {
   const [tableForm, setTableForm] = useState({ number: "", capacity: 2, shape: TableShape.SQUARE as TableShape });
   const [prevSelectedTable, setPrevSelectedTable] = useState(tablePanel.selected);
 
+  /** Posiciones movidas en el plano que todavía no se guardaron, por id de mesa (de cualquier sector). */
+  const [pendingPositions, setPendingPositions] = useState<Record<string, TablePosition>>({});
+  // Copia para leer lo último desde timers/listeners/cleanup sin re-suscribirlos en cada movimiento.
+  const pendingRef = useRef(pendingPositions);
+  const dirtySinceRef = useRef<number | null>(null);
+  const canvasRef = useRef<FloorPlanCanvasHandle>(null);
+  const [snapEnabled, setSnapEnabled] = useState(readSnapPreference);
+
+  useEffect(() => {
+    pendingRef.current = pendingPositions;
+  }, [pendingPositions]);
+
   const { data: sectors } = useQuery({
     queryKey: ["sectors"],
     queryFn: async () => {
@@ -92,6 +163,17 @@ function MapSettingsPage() {
     },
     enabled: !!selectedSectorId,
   });
+
+  // Lo que muestra el plano: lo del server + los movimientos sin guardar encima. Así un refetch
+  // (ej. tras editar o crear una mesa) no devuelve a su lugar viejo una mesa movida y no guardada.
+  const displayedTables = useMemo(
+    () =>
+      (tables ?? []).map((table) => {
+        const pending = pendingPositions[table.id];
+        return pending ? { ...table, posX: pending.posX, posY: pending.posY } : table;
+      }),
+    [tables, pendingPositions],
+  );
 
   // Todas las mesas del restaurante (todos los sectores), solo para calcular el próximo número libre.
   const { data: allTables } = useQuery({
@@ -153,12 +235,27 @@ function MapSettingsPage() {
         const parsed = Number.parseInt(table.number, 10);
         return Number.isFinite(parsed) ? Math.max(max, parsed) : max;
       }, 0);
+      // El plano no tiene límite: la mesa nueva aparece en la zona que se está mirando, no en (0,0).
+      // También busca un lugar libre ahí (y centrado en una celda si la grilla está activa), para
+      // no crearla encima de otra mesa.
+      const origin = canvasRef.current?.getVisibleOrigin() ?? { x: 0, y: 0 };
+      const desired: LayoutRect = {
+        id: "new",
+        x: origin.x + 20,
+        y: origin.y + 20,
+        width: DEFAULT_TABLE_SIZE_PX,
+        height: DEFAULT_TABLE_SIZE_PX,
+      };
+      const position = findFreePosition(desired, displayedTables.map(toLayoutRect), snapEnabled) ?? {
+        x: Math.round(desired.x),
+        y: Math.round(desired.y),
+      };
       const { data } = await apiClient.post<ApiEnvelope<FloorPlanTable>>("/tables", {
         sectorId: selectedSectorId,
         number: String(highestNumber + 1),
         capacity: 2,
-        posX: 40,
-        posY: 40,
+        posX: position.x,
+        posY: position.y,
       });
       return data.data;
     },
@@ -171,14 +268,112 @@ function MapSettingsPage() {
     },
   });
 
-  const moveTable = useMutation({
-    mutationFn: async ({ id, posX, posY }: { id: string; posX: number; posY: number }) => {
-      await apiClient.patch(`/tables/${id}/position`, { posX, posY });
+  const savePositions = useMutation({
+    mutationFn: async (batch: TablePosition[]) => {
+      await postPositions(batch);
+      return batch;
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["tables", selectedSectorId] });
+    onSuccess: (batch) => {
+      // Primero el cache, después sacar de pendientes: al revés el plano parpadearía a la posición vieja.
+      patchTablePositions(queryClient, batch);
+      setPendingPositions((prev) => {
+        const next = { ...prev };
+        for (const saved of batch) {
+          const current = next[saved.id];
+          // Si la mesa se volvió a mover mientras viajaba la request, ese cambio sigue pendiente.
+          if (current && current.posX === saved.posX && current.posY === saved.posY) {
+            delete next[saved.id];
+          }
+        }
+        return next;
+      });
+    },
+    onError: (error) => {
+      toast.show({ message: extractErrorMessage(error, "No se pudieron guardar las posiciones"), variant: "error" });
     },
   });
+  const { mutate: mutateSavePositions, reset: resetSavePositions } = savePositions;
+
+  const flushPositions = useCallback(() => {
+    const batch = Object.values(pendingRef.current);
+    if (batch.length === 0) return;
+    dirtySinceRef.current = null;
+    mutateSavePositions(batch);
+  }, [mutateSavePositions]);
+
+  const pendingCount = Object.keys(pendingPositions).length;
+
+  // Autoguardado. Se reprograma con cada movimiento (debounce), con un tope desde el primer cambio.
+  // Tras un error no reintenta solo (evita un toast cada 5s): espera al próximo movimiento o al botón.
+  useEffect(() => {
+    if (pendingCount === 0 || savePositions.isPending || savePositions.isError) return;
+    const now = Date.now();
+    dirtySinceRef.current ??= now;
+    const delay = Math.max(0, Math.min(AUTOSAVE_DEBOUNCE_MS, dirtySinceRef.current + AUTOSAVE_MAX_WAIT_MS - now));
+    const timer = setTimeout(flushPositions, delay);
+    return () => clearTimeout(timer);
+  }, [pendingPositions, pendingCount, savePositions.isPending, savePositions.isError, flushPositions]);
+
+  // Ctrl+S / Cmd+S guarda ya.
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!savePositions.isPending) flushPositions();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [flushPositions, savePositions.isPending]);
+
+  // Salir de la pantalla (navegación SPA) o cerrar/recargar la ventana con cambios sin guardar:
+  // se mandan igual, best-effort. No se usa `beforeunload` con confirmación porque en Electron
+  // cancelar el unload bloquea el cierre de la ventana sin mostrar ningún diálogo.
+  useEffect(() => {
+    const sendPending = () => {
+      const batch = Object.values(pendingRef.current);
+      if (batch.length === 0) return;
+      pendingRef.current = {};
+      void postPositions(batch).then(() => queryClient.invalidateQueries({ queryKey: ["tables"] }));
+    };
+    window.addEventListener("pagehide", sendPending);
+    return () => {
+      window.removeEventListener("pagehide", sendPending);
+      sendPending();
+    };
+  }, [queryClient]);
+
+  function handleTableMoved(id: string, posX: number, posY: number) {
+    // Con grilla, un arrastre corto puede volver a caer en el mismo punto: no es un cambio.
+    const current = displayedTables.find((table) => table.id === id);
+    if (current && current.posX === posX && current.posY === posY) return;
+    if (savePositions.isError) resetSavePositions();
+    setPendingPositions((prev) => ({ ...prev, [id]: { id, posX, posY } }));
+  }
+
+  /**
+   * Activar la grilla alinea en el acto todas las mesas del sector visible, cada una centrada en una
+   * celda y sin superponerse (quedan como cambios pendientes, se guardan con el autoguardado como
+   * cualquier movimiento). Desactivarla no mueve nada: solo vuelve al arrastre libre.
+   */
+  function toggleSnap() {
+    const next = !snapEnabled;
+    setSnapEnabled(next);
+    writeSnapPreference(next);
+    if (!next) return;
+
+    const aligned: Record<string, TablePosition> = {};
+    const current = new Map(displayedTables.map((table) => [table.id, table]));
+    for (const rect of alignAllToGrid(displayedTables.map(toLayoutRect))) {
+      const table = current.get(rect.id);
+      if (table && (rect.x !== table.posX || rect.y !== table.posY)) {
+        aligned[rect.id] = { id: rect.id, posX: rect.x, posY: rect.y };
+      }
+    }
+    if (Object.keys(aligned).length === 0) return;
+    if (savePositions.isError) resetSavePositions();
+    setPendingPositions((prev) => ({ ...prev, ...aligned }));
+  }
 
   const updateTable = useMutation({
     mutationFn: async () => {
@@ -199,7 +394,13 @@ function MapSettingsPage() {
     mutationFn: async (id: string) => {
       await apiClient.delete(`/tables/${id}`);
     },
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      setPendingPositions((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
       void queryClient.invalidateQueries({ queryKey: ["tables", selectedSectorId] });
       void queryClient.invalidateQueries({ queryKey: ["tables", "all"] });
       setConfirmingDeleteTable(false);
@@ -232,7 +433,7 @@ function MapSettingsPage() {
   const selectedSector = sectors?.find((sector) => sector.id === selectedSectorId);
 
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       <h1 className="text-2xl font-semibold text-neutral-900">Configuración del mapa</h1>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -322,20 +523,55 @@ function MapSettingsPage() {
 
       {selectedSector && (
         <>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" onClick={() => createTable.mutate()} disabled={createTable.isPending}>
               <Plus className="h-4 w-4" /> Mesa
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              // Mismo "activo" que los botones de sector (oscuro), para que se lea como toggle y no como acción.
+              className={cn(snapEnabled && "border-neutral-900 bg-neutral-900 text-white hover:bg-neutral-800")}
+              onClick={toggleSnap}
+              aria-pressed={snapEnabled}
+              title={
+                snapEnabled
+                  ? "Desactivar: las mesas se mueven libremente"
+                  : "Activar: alinea todas las mesas a la grilla y las mantiene alineadas al arrastrar"
+              }
+            >
+              <Grid3x3 className="h-4 w-4" /> Ajustar a grilla
+            </Button>
+            <div className="ml-auto flex items-center gap-3">
+              <SaveStatus
+                pendingCount={pendingCount}
+                isSaving={savePositions.isPending}
+                isError={savePositions.isError}
+                lastSavedAt={savePositions.isSuccess ? savePositions.submittedAt : null}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={flushPositions}
+                disabled={pendingCount === 0 || savePositions.isPending}
+                title="Guardar cambios (Ctrl+S)"
+              >
+                <Save className="h-4 w-4" /> Guardar cambios
+              </Button>
+            </div>
           </div>
-          <FloorPlanCanvas
-            canvasWidth={selectedSector.canvasWidth ?? 1000}
-            canvasHeight={selectedSector.canvasHeight ?? 600}
-            tables={tables ?? []}
-            editable
-            showStatus={false}
-            onTableClick={tablePanel.open}
-            onTableMoved={(id, posX, posY) => moveTable.mutate({ id, posX, posY })}
-          />
+          {/* min-h-0: el plano ocupa el alto que queda y scrollea por dentro; la página no. */}
+          <div className="flex min-h-0 flex-1 flex-col">
+            <FloorPlanCanvas
+              ref={canvasRef}
+              tables={displayedTables}
+              editable
+              showStatus={false}
+              onTableClick={tablePanel.open}
+              onTableMoved={handleTableMoved}
+              snapToGrid={snapEnabled}
+            />
+          </div>
         </>
       )}
 
@@ -425,5 +661,33 @@ function MapSettingsPage() {
         )}
       </SidePanel>
     </div>
+  );
+}
+
+function SaveStatus({
+  pendingCount,
+  isSaving,
+  isError,
+  lastSavedAt,
+}: {
+  pendingCount: number;
+  isSaving: boolean;
+  isError: boolean;
+  /** `submittedAt` del último guardado exitoso; null si todavía no se guardó nada en esta visita. */
+  lastSavedAt: number | null;
+}) {
+  if (isSaving) return <span className="text-sm text-neutral-500">Guardando…</span>;
+  if (isError && pendingCount > 0) {
+    return <span className="text-sm font-medium text-red-600">No se pudo guardar</span>;
+  }
+  if (pendingCount > 0) return <span className="text-sm text-amber-700">Hay cambios sin guardar</span>;
+  // Confirmación transitoria: aparece al terminar un guardado y se desvanece sola por CSS
+  // (`animate-fade-out-delayed`), sin timer ni estado → cero re-renders para ocultarla. La `key`
+  // cambia con cada guardado para remontar el span y reiniciar la animación.
+  if (lastSavedAt === null) return null;
+  return (
+    <span key={lastSavedAt} className="animate-fade-out-delayed text-sm text-neutral-400" role="status">
+      Cambios guardados
+    </span>
   );
 }

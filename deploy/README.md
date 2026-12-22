@@ -6,11 +6,13 @@ Todo corre en **un servidor** (Linode / Akamai Cloud, región São Paulo) con Do
 |------------|------------------------------------------------------------------------|---------------------|
 | `caddy`    | HTTPS automático (Let's Encrypt), proxy de la API, web estática y descargas | 80 / 443            |
 | `api`      | NestJS (`apps/api/Dockerfile`). Corre las migraciones al arrancar        | no (solo vía Caddy) |
+| `web`      | Web pública Astro SSR (`apps/web/Dockerfile`): home de venta + `/<slug>/carta` | no (solo vía Caddy) |
 | `postgres` | Postgres 16                                                            | **no**              |
 | `redis`    | Redis 7 con contraseña                                                 | **no**              |
 
-Dominios: `https://app.<dominio>` (web, links de los mails, descargas del instalador) y
-`https://api.<dominio>` (API + WebSockets).
+Dominios: `https://app.<dominio>` (web, links de los mails, descargas del instalador),
+`https://api.<dominio>` (API + WebSockets) y `https://<dominio>` (web pública: home de venta y las
+cartas que abren los QR, `https://<dominio>/<slug-del-restaurante>/carta/<carta>`).
 
 ---
 
@@ -19,7 +21,7 @@ Dominios: `https://app.<dominio>` (web, links de los mails, descargas del instal
 **En Linode:** plan Shared CPU "Linode 4 GB", región São Paulo, Ubuntu 24.04 LTS, con tu clave SSH.
 Activar **Backups**. Crear un **Cloud Firewall** que solo permita entrada TCP 22, 80, 443 (y UDP 443) y asignarlo al Linode.
 
-**En el DNS del dominio:** registros `A` de `app.<dominio>` y `api.<dominio>` → IP del Linode.
+**En el DNS del dominio:** registros `A` de `app.<dominio>`, `api.<dominio>` y del dominio raíz (`<dominio>`, `WEB_DOMAIN`) → IP del Linode.
 Tienen que estar propagados **antes** del primer arranque, o Caddy no puede sacar los certificados.
 
 **En el servidor** (como root):
@@ -78,7 +80,7 @@ desbloquee el SMTP.
 cd /opt/mangiar && ./deploy/deploy.sh
 ```
 
-Hace: `git pull` de `main` → build de la imagen de la API → `docker compose up -d` (las migraciones
+Hace: `git pull` de `main` → build de las imágenes de la API y de la web pública → `docker compose up -d` (las migraciones
 pendientes corren solas al arrancar la API) → build de la web con `VITE_API_URL=https://api.<dominio>` →
 copia a `/srv/mangiar/web` → espera a que `https://api.<dominio>/health` responda.
 
@@ -88,6 +90,7 @@ Comandos útiles (desde `/opt/mangiar`):
 C="docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env"
 $C ps
 $C logs -f api
+$C logs -f web
 $C restart api
 ```
 
@@ -141,12 +144,24 @@ En tu PC (Windows), desde la raíz del repo:
    Subí `latest.yml` **último**: es lo que consultan las PCs, y si apunta a un `.exe` que todavía no
    terminó de subir, la actualización falla.
 
-Cada PC instalada busca actualizaciones al abrir y cada 4 horas; la descarga es en segundo plano y la
-versión nueva se instala al cerrar la app. Link de descarga para instalaciones nuevas:
+Cada PC busca si hay versión nueva al abrir la app, pero **no la descarga sola**: un ADMIN la descarga e
+instala desde **Configuración → Versión** (el link muestra un punto cuando hay una disponible). Si la descarga
+y no reinicia, se instala al cerrar la app. Detalle en la skill `mangiar-versioning`. Link de descarga para instalaciones nuevas:
 `https://app.<dominio>/downloads/Mangi.ar Setup <versión>.exe`.
 
 > El instalador no está firmado: la primera vez Windows muestra "Windows protegió su PC". Se instala con
 > "Más información" → "Ejecutar de todos modos". La firma de código queda para más adelante.
+
+## Web pública y QR de las cartas
+
+- `apps/web` (Astro SSR) habla con la API por la red interna (`API_URL=http://api:3000`); no pasa
+  por Caddy ni necesita CORS. Reenvía la IP del visitante en `X-Forwarded-For` para el límite por IP
+  de `/public/*` (120 por minuto).
+- La API arma la URL de cada QR con `PUBLIC_WEB_URL` (= `https://${WEB_DOMAIN}` en el compose). **Si
+  se cambia el dominio, todos los QR ya impresos dejan de funcionar** — elegirlo bien desde el día uno.
+- Los slugs de restaurante que chocan con rutas de la web (`carta`, `precios`, `login`, …) están
+  reservados en `RESERVED_SLUGS` (`packages/shared/src/constants.ts`); al agregar una ruta de primer
+  nivel a la web, sumarla ahí antes.
 
 ## Notas
 

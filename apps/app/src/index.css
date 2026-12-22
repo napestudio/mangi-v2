@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@theme {
+  /* Se ve 2.5s y se desvanece; queda con opacity 0 (forwards). Puro CSS: no hace falta un timer ni un
+     estado de React para ocultarlo, así no dispara re-renders. Para reiniciarlo, remontar el elemento
+     con otra `key`. Uso: `animate-fade-out-delayed`. */
+  --animate-fade-out-delayed: fade-out 400ms ease-in 2500ms forwards;
+
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+}
+
 :root {
   color-scheme: light;
 }

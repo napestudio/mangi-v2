@@ -22,8 +22,9 @@ import { Route as AppCashIndexRouteImport } from './routes/_app/cash/index'
 import { Route as AppCashHistoryRouteImport } from './routes/_app/cash/history'
 import { Route as AppCashMovementsRouteImport } from './routes/_app/cash/movements'
 import { Route as AppExpensesIndexRouteImport } from './routes/_app/expenses/index'
-import { Route as AppIngredientsIndexRouteImport } from './routes/_app/ingredients/index'
+import { Route as AppInventoryIndexRouteImport } from './routes/_app/inventory/index'
 import { Route as AppInvoicesIndexRouteImport } from './routes/_app/invoices/index'
+import { Route as AppMenuIndexRouteImport } from './routes/_app/menu/index'
 import { Route as AppOrdersIndexRouteImport } from './routes/_app/orders/index'
 import { Route as AppOrdersNewRouteImport } from './routes/_app/orders/new'
 import { Route as AppPosCounterRouteImport } from './routes/_app/pos/counter'
@@ -38,11 +39,12 @@ import { Route as AppSettingsPrintingRouteImport } from './routes/_app/settings/
 import { Route as AppSettingsReservationsRouteImport } from './routes/_app/settings/reservations'
 import { Route as AppSettingsRestaurantRouteImport } from './routes/_app/settings/restaurant'
 import { Route as AppSettingsUsersRouteImport } from './routes/_app/settings/users'
+import { Route as AppSettingsVersionRouteImport } from './routes/_app/settings/version'
 import { Route as AppSuppliersIndexRouteImport } from './routes/_app/suppliers/index'
 import { Route as AppSuppliersPurchaseOrdersRouteImport } from './routes/_app/suppliers/purchase-orders'
-import { Route as AppInventoryIngredientStockIndexRouteImport } from './routes/_app/inventory/ingredient-stock/index'
-import { Route as AppInventoryStockIndexRouteImport } from './routes/_app/inventory/stock/index'
-import { Route as AppMenuProductsIndexRouteImport } from './routes/_app/menu/products/index'
+import { Route as AppInventoryIngredientsIndexRouteImport } from './routes/_app/inventory/ingredients/index'
+import { Route as AppInventoryProductsIndexRouteImport } from './routes/_app/inventory/products/index'
+import { Route as AppMenuMenuIdEditRouteImport } from './routes/_app/menu/$menuId/edit'
 
 const AppRouteRoute = AppRouteRouteImport.update({
   id: '/_app',
@@ -107,14 +109,19 @@ const AppExpensesIndexRoute = AppExpensesIndexRouteImport.update({
   path: '/expenses/',
   getParentRoute: () => AppRouteRoute,
 } as any)
-const AppIngredientsIndexRoute = AppIngredientsIndexRouteImport.update({
-  id: '/ingredients/',
-  path: '/ingredients/',
-  getParentRoute: () => AppRouteRoute,
+const AppInventoryIndexRoute = AppInventoryIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppInventoryRouteRoute,
 } as any)
 const AppInvoicesIndexRoute = AppInvoicesIndexRouteImport.update({
   id: '/invoices/',
   path: '/invoices/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppMenuIndexRoute = AppMenuIndexRouteImport.update({
+  id: '/menu/',
+  path: '/menu/',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppOrdersIndexRoute = AppOrdersIndexRouteImport.update({
@@ -187,6 +194,11 @@ const AppSettingsUsersRoute = AppSettingsUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsVersionRoute = AppSettingsVersionRouteImport.update({
+  id: '/version',
+  path: '/version',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const AppSuppliersIndexRoute = AppSuppliersIndexRouteImport.update({
   id: '/suppliers/',
   path: '/suppliers/',
@@ -198,20 +210,21 @@ const AppSuppliersPurchaseOrdersRoute =
     path: '/suppliers/purchase-orders',
     getParentRoute: () => AppRouteRoute,
   } as any)
-const AppInventoryIngredientStockIndexRoute =
-  AppInventoryIngredientStockIndexRouteImport.update({
-    id: '/ingredient-stock/',
-    path: '/ingredient-stock/',
+const AppInventoryIngredientsIndexRoute =
+  AppInventoryIngredientsIndexRouteImport.update({
+    id: '/ingredients/',
+    path: '/ingredients/',
     getParentRoute: () => AppInventoryRouteRoute,
   } as any)
-const AppInventoryStockIndexRoute = AppInventoryStockIndexRouteImport.update({
-  id: '/stock/',
-  path: '/stock/',
-  getParentRoute: () => AppInventoryRouteRoute,
-} as any)
-const AppMenuProductsIndexRoute = AppMenuProductsIndexRouteImport.update({
-  id: '/menu/products/',
-  path: '/menu/products/',
+const AppInventoryProductsIndexRoute =
+  AppInventoryProductsIndexRouteImport.update({
+    id: '/products/',
+    path: '/products/',
+    getParentRoute: () => AppInventoryRouteRoute,
+  } as any)
+const AppMenuMenuIdEditRoute = AppMenuMenuIdEditRouteImport.update({
+  id: '/menu/$menuId/edit',
+  path: '/menu/$menuId/edit',
   getParentRoute: () => AppRouteRoute,
 } as any)
 
@@ -236,22 +249,23 @@ export interface FileRoutesByFullPath {
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
   '/settings/users': typeof AppSettingsUsersRoute
+  '/settings/version': typeof AppSettingsVersionRoute
   '/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/cash/': typeof AppCashIndexRoute
   '/expenses/': typeof AppExpensesIndexRoute
-  '/ingredients/': typeof AppIngredientsIndexRoute
+  '/inventory/': typeof AppInventoryIndexRoute
   '/invoices/': typeof AppInvoicesIndexRoute
+  '/menu/': typeof AppMenuIndexRoute
   '/orders/': typeof AppOrdersIndexRoute
   '/reservations/': typeof AppReservationsIndexRoute
   '/salon/': typeof AppSalonIndexRoute
   '/suppliers/': typeof AppSuppliersIndexRoute
-  '/inventory/ingredient-stock/': typeof AppInventoryIngredientStockIndexRoute
-  '/inventory/stock/': typeof AppInventoryStockIndexRoute
-  '/menu/products/': typeof AppMenuProductsIndexRoute
+  '/menu/$menuId/edit': typeof AppMenuMenuIdEditRoute
+  '/inventory/ingredients/': typeof AppInventoryIngredientsIndexRoute
+  '/inventory/products/': typeof AppInventoryProductsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
-  '/inventory': typeof AppInventoryRouteRouteWithChildren
   '/settings': typeof AppSettingsRouteRouteWithChildren
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
@@ -270,18 +284,20 @@ export interface FileRoutesByTo {
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
   '/settings/users': typeof AppSettingsUsersRoute
+  '/settings/version': typeof AppSettingsVersionRoute
   '/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/cash': typeof AppCashIndexRoute
   '/expenses': typeof AppExpensesIndexRoute
-  '/ingredients': typeof AppIngredientsIndexRoute
+  '/inventory': typeof AppInventoryIndexRoute
   '/invoices': typeof AppInvoicesIndexRoute
+  '/menu': typeof AppMenuIndexRoute
   '/orders': typeof AppOrdersIndexRoute
   '/reservations': typeof AppReservationsIndexRoute
   '/salon': typeof AppSalonIndexRoute
   '/suppliers': typeof AppSuppliersIndexRoute
-  '/inventory/ingredient-stock': typeof AppInventoryIngredientStockIndexRoute
-  '/inventory/stock': typeof AppInventoryStockIndexRoute
-  '/menu/products': typeof AppMenuProductsIndexRoute
+  '/menu/$menuId/edit': typeof AppMenuMenuIdEditRoute
+  '/inventory/ingredients': typeof AppInventoryIngredientsIndexRoute
+  '/inventory/products': typeof AppInventoryProductsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -307,18 +323,20 @@ export interface FileRoutesById {
   '/_app/settings/reservations': typeof AppSettingsReservationsRoute
   '/_app/settings/restaurant': typeof AppSettingsRestaurantRoute
   '/_app/settings/users': typeof AppSettingsUsersRoute
+  '/_app/settings/version': typeof AppSettingsVersionRoute
   '/_app/suppliers/purchase-orders': typeof AppSuppliersPurchaseOrdersRoute
   '/_app/cash/': typeof AppCashIndexRoute
   '/_app/expenses/': typeof AppExpensesIndexRoute
-  '/_app/ingredients/': typeof AppIngredientsIndexRoute
+  '/_app/inventory/': typeof AppInventoryIndexRoute
   '/_app/invoices/': typeof AppInvoicesIndexRoute
+  '/_app/menu/': typeof AppMenuIndexRoute
   '/_app/orders/': typeof AppOrdersIndexRoute
   '/_app/reservations/': typeof AppReservationsIndexRoute
   '/_app/salon/': typeof AppSalonIndexRoute
   '/_app/suppliers/': typeof AppSuppliersIndexRoute
-  '/_app/inventory/ingredient-stock/': typeof AppInventoryIngredientStockIndexRoute
-  '/_app/inventory/stock/': typeof AppInventoryStockIndexRoute
-  '/_app/menu/products/': typeof AppMenuProductsIndexRoute
+  '/_app/menu/$menuId/edit': typeof AppMenuMenuIdEditRoute
+  '/_app/inventory/ingredients/': typeof AppInventoryIngredientsIndexRoute
+  '/_app/inventory/products/': typeof AppInventoryProductsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -343,22 +361,23 @@ export interface FileRouteTypes {
     | '/settings/reservations'
     | '/settings/restaurant'
     | '/settings/users'
+    | '/settings/version'
     | '/suppliers/purchase-orders'
     | '/cash/'
     | '/expenses/'
-    | '/ingredients/'
+    | '/inventory/'
     | '/invoices/'
+    | '/menu/'
     | '/orders/'
     | '/reservations/'
     | '/salon/'
     | '/suppliers/'
-    | '/inventory/ingredient-stock/'
-    | '/inventory/stock/'
-    | '/menu/products/'
+    | '/menu/$menuId/edit'
+    | '/inventory/ingredients/'
+    | '/inventory/products/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/inventory'
     | '/settings'
     | '/forgot-password'
     | '/login'
@@ -377,18 +396,20 @@ export interface FileRouteTypes {
     | '/settings/reservations'
     | '/settings/restaurant'
     | '/settings/users'
+    | '/settings/version'
     | '/suppliers/purchase-orders'
     | '/cash'
     | '/expenses'
-    | '/ingredients'
+    | '/inventory'
     | '/invoices'
+    | '/menu'
     | '/orders'
     | '/reservations'
     | '/salon'
     | '/suppliers'
-    | '/inventory/ingredient-stock'
-    | '/inventory/stock'
-    | '/menu/products'
+    | '/menu/$menuId/edit'
+    | '/inventory/ingredients'
+    | '/inventory/products'
   id:
     | '__root__'
     | '/_app'
@@ -413,18 +434,20 @@ export interface FileRouteTypes {
     | '/_app/settings/reservations'
     | '/_app/settings/restaurant'
     | '/_app/settings/users'
+    | '/_app/settings/version'
     | '/_app/suppliers/purchase-orders'
     | '/_app/cash/'
     | '/_app/expenses/'
-    | '/_app/ingredients/'
+    | '/_app/inventory/'
     | '/_app/invoices/'
+    | '/_app/menu/'
     | '/_app/orders/'
     | '/_app/reservations/'
     | '/_app/salon/'
     | '/_app/suppliers/'
-    | '/_app/inventory/ingredient-stock/'
-    | '/_app/inventory/stock/'
-    | '/_app/menu/products/'
+    | '/_app/menu/$menuId/edit'
+    | '/_app/inventory/ingredients/'
+    | '/_app/inventory/products/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -525,18 +548,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppExpensesIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/_app/ingredients/': {
-      id: '/_app/ingredients/'
-      path: '/ingredients'
-      fullPath: '/ingredients/'
-      preLoaderRoute: typeof AppIngredientsIndexRouteImport
-      parentRoute: typeof AppRouteRoute
+    '/_app/inventory/': {
+      id: '/_app/inventory/'
+      path: '/'
+      fullPath: '/inventory/'
+      preLoaderRoute: typeof AppInventoryIndexRouteImport
+      parentRoute: typeof AppInventoryRouteRoute
     }
     '/_app/invoices/': {
       id: '/_app/invoices/'
       path: '/invoices'
       fullPath: '/invoices/'
       preLoaderRoute: typeof AppInvoicesIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/menu/': {
+      id: '/_app/menu/'
+      path: '/menu'
+      fullPath: '/menu/'
+      preLoaderRoute: typeof AppMenuIndexRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/orders/': {
@@ -637,6 +667,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsUsersRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/version': {
+      id: '/_app/settings/version'
+      path: '/version'
+      fullPath: '/settings/version'
+      preLoaderRoute: typeof AppSettingsVersionRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/_app/suppliers/': {
       id: '/_app/suppliers/'
       path: '/suppliers'
@@ -651,38 +688,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSuppliersPurchaseOrdersRouteImport
       parentRoute: typeof AppRouteRoute
     }
-    '/_app/inventory/ingredient-stock/': {
-      id: '/_app/inventory/ingredient-stock/'
-      path: '/ingredient-stock'
-      fullPath: '/inventory/ingredient-stock/'
-      preLoaderRoute: typeof AppInventoryIngredientStockIndexRouteImport
+    '/_app/inventory/ingredients/': {
+      id: '/_app/inventory/ingredients/'
+      path: '/ingredients'
+      fullPath: '/inventory/ingredients/'
+      preLoaderRoute: typeof AppInventoryIngredientsIndexRouteImport
       parentRoute: typeof AppInventoryRouteRoute
     }
-    '/_app/inventory/stock/': {
-      id: '/_app/inventory/stock/'
-      path: '/stock'
-      fullPath: '/inventory/stock/'
-      preLoaderRoute: typeof AppInventoryStockIndexRouteImport
+    '/_app/inventory/products/': {
+      id: '/_app/inventory/products/'
+      path: '/products'
+      fullPath: '/inventory/products/'
+      preLoaderRoute: typeof AppInventoryProductsIndexRouteImport
       parentRoute: typeof AppInventoryRouteRoute
     }
-    '/_app/menu/products/': {
-      id: '/_app/menu/products/'
-      path: '/menu/products'
-      fullPath: '/menu/products/'
-      preLoaderRoute: typeof AppMenuProductsIndexRouteImport
+    '/_app/menu/$menuId/edit': {
+      id: '/_app/menu/$menuId/edit'
+      path: '/menu/$menuId/edit'
+      fullPath: '/menu/$menuId/edit'
+      preLoaderRoute: typeof AppMenuMenuIdEditRouteImport
       parentRoute: typeof AppRouteRoute
     }
   }
 }
 
 interface AppInventoryRouteRouteChildren {
-  AppInventoryIngredientStockIndexRoute: typeof AppInventoryIngredientStockIndexRoute
-  AppInventoryStockIndexRoute: typeof AppInventoryStockIndexRoute
+  AppInventoryIndexRoute: typeof AppInventoryIndexRoute
+  AppInventoryIngredientsIndexRoute: typeof AppInventoryIngredientsIndexRoute
+  AppInventoryProductsIndexRoute: typeof AppInventoryProductsIndexRoute
 }
 
 const AppInventoryRouteRouteChildren: AppInventoryRouteRouteChildren = {
-  AppInventoryIngredientStockIndexRoute: AppInventoryIngredientStockIndexRoute,
-  AppInventoryStockIndexRoute: AppInventoryStockIndexRoute,
+  AppInventoryIndexRoute: AppInventoryIndexRoute,
+  AppInventoryIngredientsIndexRoute: AppInventoryIngredientsIndexRoute,
+  AppInventoryProductsIndexRoute: AppInventoryProductsIndexRoute,
 }
 
 const AppInventoryRouteRouteWithChildren =
@@ -697,6 +736,7 @@ interface AppSettingsRouteRouteChildren {
   AppSettingsReservationsRoute: typeof AppSettingsReservationsRoute
   AppSettingsRestaurantRoute: typeof AppSettingsRestaurantRoute
   AppSettingsUsersRoute: typeof AppSettingsUsersRoute
+  AppSettingsVersionRoute: typeof AppSettingsVersionRoute
 }
 
 const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
@@ -708,6 +748,7 @@ const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsReservationsRoute: AppSettingsReservationsRoute,
   AppSettingsRestaurantRoute: AppSettingsRestaurantRoute,
   AppSettingsUsersRoute: AppSettingsUsersRoute,
+  AppSettingsVersionRoute: AppSettingsVersionRoute,
 }
 
 const AppSettingsRouteRouteWithChildren =
@@ -725,13 +766,13 @@ interface AppRouteRouteChildren {
   AppSuppliersPurchaseOrdersRoute: typeof AppSuppliersPurchaseOrdersRoute
   AppCashIndexRoute: typeof AppCashIndexRoute
   AppExpensesIndexRoute: typeof AppExpensesIndexRoute
-  AppIngredientsIndexRoute: typeof AppIngredientsIndexRoute
   AppInvoicesIndexRoute: typeof AppInvoicesIndexRoute
+  AppMenuIndexRoute: typeof AppMenuIndexRoute
   AppOrdersIndexRoute: typeof AppOrdersIndexRoute
   AppReservationsIndexRoute: typeof AppReservationsIndexRoute
   AppSalonIndexRoute: typeof AppSalonIndexRoute
   AppSuppliersIndexRoute: typeof AppSuppliersIndexRoute
-  AppMenuProductsIndexRoute: typeof AppMenuProductsIndexRoute
+  AppMenuMenuIdEditRoute: typeof AppMenuMenuIdEditRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
@@ -746,13 +787,13 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppSuppliersPurchaseOrdersRoute: AppSuppliersPurchaseOrdersRoute,
   AppCashIndexRoute: AppCashIndexRoute,
   AppExpensesIndexRoute: AppExpensesIndexRoute,
-  AppIngredientsIndexRoute: AppIngredientsIndexRoute,
   AppInvoicesIndexRoute: AppInvoicesIndexRoute,
+  AppMenuIndexRoute: AppMenuIndexRoute,
   AppOrdersIndexRoute: AppOrdersIndexRoute,
   AppReservationsIndexRoute: AppReservationsIndexRoute,
   AppSalonIndexRoute: AppSalonIndexRoute,
   AppSuppliersIndexRoute: AppSuppliersIndexRoute,
-  AppMenuProductsIndexRoute: AppMenuProductsIndexRoute,
+  AppMenuMenuIdEditRoute: AppMenuMenuIdEditRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

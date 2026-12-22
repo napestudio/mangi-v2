@@ -25,6 +25,12 @@ Datos de perfil del restaurante y horario de atención, más el shell de navegac
 - `BusinessHoursStatus` (si el restaurante está "Abierto"/"Cerrado" ahora mismo, más `activeShift`/`todayShifts`/`nextChange`) se consulta desde `AppShell` con `refetchInterval: 60_000` y se muestra como badge junto al nombre del restaurante — no es exclusivo de esta pantalla de settings, es estado global visible siempre. Hoy en día solo se consume el campo `isOpen` (en `AppShell` y en `orders/new.tsx`); `activeShift`/`todayShifts`/`nextChange` están calculados pero sin UI todavía.
 - `BusinessHours` **no** bloquea duro ningún flujo de Orders todavía: `orders/new.tsx` solo muestra un aviso ("El local figura cerrado...") cuando `isOpen` es `false`, pero deja cargar el pedido igual. No hay restricción de `OrderType` por turno activo en `orders.service.ts` — si se agrega en el futuro, debe seguir el patrón de degradación graceful de `mangiar-architecture` (nunca un 403 duro en un flujo CORE).
 
+## Página Versión y menú lateral (2026-12)
+
+- **`/settings/version`** (`settings/version.tsx`, solo `UserRole.ADMIN`): versión instalada y actualizaciones del escritorio (buscar, descargar, reiniciar e instalar). En el navegador solo muestra la versión de la web. Todo el detalle en `mangiar-versioning`.
+- `SettingsNavItem` tiene `showDot?: boolean`: el link "Versión" muestra un punto cuando hay una actualización `available`/`downloaded` (calculado en `SettingsLayout` con `useAppUpdates()`). Reutilizarlo para otros avisos del mismo tipo.
+- **El `<aside>` del menú lateral lleva `overflow-y-auto`**: con 10 ítems y ventanas bajas (notebooks con el escalado de Windows al 125–150%, menos de unos 520 px de alto) los links se salían del recuadro rojo. Al agregar ítems no sacarlo; verificar con una ventana de unos 900×470.
+
 ## Limitaciones conocidas
 
 - No existe un editor de perfil de marca del restaurante (nombre, logo, colores, redes, datos legales) — ver nota arriba. Es trabajo nuevo si se pide.
