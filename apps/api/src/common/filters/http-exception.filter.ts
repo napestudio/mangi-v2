@@ -11,17 +11,26 @@ export interface ErrorResponse {
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
+  /**
+   * En producción, un error no controlado (500 que no es `HttpException`) no devuelve su
+   * `message` al cliente — suele ser un error interno de Prisma con nombres de tablas/columnas.
+   * El detalle queda solo en el log.
+   */
+  constructor(private readonly hideInternalErrors = false) {}
+
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
 
     const statusCode = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-    const error = this.extractMessage(exception);
+    const message = this.extractMessage(exception);
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(error, exception instanceof Error ? exception.stack : undefined);
+      this.logger.error(message, exception instanceof Error ? exception.stack : undefined);
     }
 
+    const error =
+      this.hideInternalErrors && !(exception instanceof HttpException) ? "Error interno del servidor" : message;
     const body: ErrorResponse = { success: false, error, statusCode };
     response.status(statusCode).json(body);
   }

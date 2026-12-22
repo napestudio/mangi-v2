@@ -10,7 +10,7 @@ Emisión manual (nunca automática) de comprobantes electrónicos vía ARCA (ex 
 ## Mapa de archivos
 
 - **Backend** (`apps/api/src/modules/fiscal/`): `fiscal-config.controller.ts`/`fiscal-config.service.ts`, `invoices.controller.ts`/`invoices.service.ts`, `arca-client.factory.ts`, `fiscal.module.ts`, `dto/update-fiscal-config.dto.ts`.
-- **Prisma**: `FiscalConfiguration` (una fila por restaurante — `cuit`, `businessName`, `certificate`/`privateKey` como PEM en texto, `salesPointNumber`, `issuerCondition`, `environment`, `wsaaToken`/`wsaaSign`/`wsaaTokenExpiry`, `autoIssue` sin usar todavía), `Invoice`, `Order`.
+- **Prisma**: `FiscalConfiguration` (una fila por restaurante — `cuit`, `businessName`, `certificate`/`privateKey` **cifrados** (ver abajo), `salesPointNumber`, `issuerCondition`, `environment`, `wsaaToken`/`wsaaSign`/`wsaaTokenExpiry`, `autoIssue` sin usar todavía), `Invoice`, `Order`.
 - **Shared**: `packages/shared/src/schemas/fiscal.schema.ts` (sin enum dedicado — `InvoiceStatus` vive solo en Prisma, no se expuso en la capa Zod).
 - **Frontend**: `apps/app/src/routes/_app/invoices/index.tsx`, `apps/app/src/routes/_app/settings/fiscal.tsx`. El botón "Facturar" vive en el detalle de pedido de `mangiar-orders`, no acá.
 - **Desktop**: ninguno.
@@ -26,6 +26,13 @@ Emisión manual (nunca automática) de comprobantes electrónicos vía ARCA (ex 
 - Manejo de fallos: cualquier excepción de `arca.issue()` (incluida config/cert inválida) se captura y crea un `Invoice(status: FAILED)` con `arcaResponse` poblado de forma segura (`toArcaSafeErrorMetadata`, nunca expone la clave privada) — nunca debe tirar un 500 sin registrar nada.
 
 - **Gating por rol**: `InvoicesController` (listar/ver factura y `POST orders/:id/invoice`, la emisión) es `@Roles(ADMIN, MANAGER)`. `FiscalConfigController` (certificados/WSAA/CUIT) es **`@Roles(ADMIN)` solamente** — ni Manager accede a esa config, es el único módulo donde Manager queda afuera de la configuración. Ver `mangiar-auth`.
+
+## Cifrado de credenciales y lock de WSAA (2026-12)
+
+- **`certificate`, `privateKey`, `wsaaToken` y `wsaaSign` se guardan cifrados** (AES-256-GCM, `SecretBoxService` en `common/crypto/`, `@Global()`), formato `v1:<iv>:<tag>:<ciphertext>`, clave `FISCAL_ENCRYPTION_KEY` (32 bytes base64, obligatoria — la API no arranca sin ella). Si se pierde la clave, cada restaurante tiene que recargar su certificado.
+- `FiscalConfigService.requireForRestaurant()` devuelve la config con los PEM **ya descifrados** (para `ArcaClientFactory.create()`); nunca devolver ese objeto por HTTP (para eso `toPublicView()`). Tolera filas viejas en claro con un warning; `cli/encrypt-fiscal-secrets.ts` las migra (idempotente, descarta tokens WSAA en claro).
+- Cambiar certificado, clave, CUIT o ambiente en `update()` **borra el token WSAA cacheado** (pertenece a ese par CUIT+cert+ambiente).
+- **`withLock` del session store es un lock real en Redis** (`SET NX PX 30000` + reintentos + liberación con script Lua que solo borra si el dueño sigue siendo el mismo). Antes era un no-op: dos facturas simultáneas pedían cada una un TA y ARCA rechaza el segundo ("ya posee un TA válido").
 
 ## Limitaciones conocidas
 

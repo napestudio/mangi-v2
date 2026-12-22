@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from "@nestjs/common";
 import {
   addDays,
   crossesMidnight,
@@ -6,19 +6,11 @@ import {
   timeRangeToIntervals,
   zonedNow,
   zonedTimeToUtcISO,
-} from '../../common/time-window.util';
-import { PrismaService } from '../../prisma/prisma.service';
-import type { UpsertBusinessHoursDto } from './dto/upsert-business-hours.dto';
+} from "../../common/time-window.util";
+import { PrismaService } from "../../prisma/prisma.service";
+import type { UpsertBusinessHoursDto } from "./dto/upsert-business-hours.dto";
 
-const DAY_NAMES = [
-  'domingo',
-  'lunes',
-  'martes',
-  'miércoles',
-  'jueves',
-  'viernes',
-  'sábado',
-];
+const DAY_NAMES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
 export interface BusinessHoursShift {
   dayOfWeek: number;
@@ -41,15 +33,12 @@ export class BusinessHoursService {
   findAll(restaurantId: string): Promise<BusinessHoursShift[]> {
     return this.prisma.businessHours.findMany({
       where: { restaurantId },
-      orderBy: [{ dayOfWeek: 'asc' }, { openTime: 'asc' }],
+      orderBy: [{ dayOfWeek: "asc" }, { openTime: "asc" }],
       select: { dayOfWeek: true, openTime: true, closeTime: true, label: true },
     });
   }
 
-  async upsert(
-    restaurantId: string,
-    dto: UpsertBusinessHoursDto,
-  ): Promise<BusinessHoursShift[]> {
+  async upsert(restaurantId: string, dto: UpsertBusinessHoursDto): Promise<BusinessHoursShift[]> {
     this.assertNoOverlaps(dto.shifts);
 
     await this.prisma.$transaction([
@@ -81,43 +70,28 @@ export class BusinessHoursService {
 
     const todayShifts = shifts.filter((shift) => shift.dayOfWeek === dayOfWeek);
     const overnightFromYesterday = shifts.filter(
-      (shift) =>
-        shift.dayOfWeek === prevDayOfWeek &&
-        crossesMidnight(shift.openTime, shift.closeTime),
+      (shift) => shift.dayOfWeek === prevDayOfWeek && crossesMidnight(shift.openTime, shift.closeTime),
     );
 
     const activeShift =
-      todayShifts.find((shift) =>
-        isTimeWithinRange(time, shift.openTime, shift.closeTime),
-      ) ??
-      overnightFromYesterday.find((shift) =>
-        isTimeWithinRange(time, shift.openTime, shift.closeTime),
-      ) ??
+      todayShifts.find((shift) => isTimeWithinRange(time, shift.openTime, shift.closeTime)) ??
+      overnightFromYesterday.find((shift) => isTimeWithinRange(time, shift.openTime, shift.closeTime)) ??
       null;
 
     return {
       isOpen: activeShift !== null,
       activeShift,
       todayShifts,
-      nextChange: this.computeNextChange(
-        now,
-        restaurant.timezone,
-        shifts,
-        activeShift,
-      ),
+      nextChange: this.computeNextChange(now, restaurant.timezone, shifts, activeShift),
     };
   }
 
   /** Rejects shifts with an empty range or two shifts on the same day that overlap in time. */
-  private assertNoOverlaps(
-    shifts: { dayOfWeek: number; openTime: string; closeTime: string }[],
-  ): void {
+  private assertNoOverlaps(shifts: { dayOfWeek: number; openTime: string; closeTime: string }[]): void {
     const byDay = new Map<number, { openTime: string; closeTime: string }[]>();
     for (const shift of shifts) {
       if (shift.openTime === shift.closeTime) {
-        throw new BadRequestException(
-          'El horario de apertura y cierre no pueden ser iguales',
-        );
+        throw new BadRequestException("El horario de apertura y cierre no pueden ser iguales");
       }
       const dayShifts = byDay.get(shift.dayOfWeek) ?? [];
       dayShifts.push(shift);
@@ -126,15 +100,11 @@ export class BusinessHoursService {
 
     for (const [dayOfWeek, dayShifts] of byDay) {
       const intervals = dayShifts
-        .flatMap((shift) =>
-          timeRangeToIntervals(shift.openTime, shift.closeTime),
-        )
+        .flatMap((shift) => timeRangeToIntervals(shift.openTime, shift.closeTime))
         .sort((a, b) => a[0] - b[0]);
       for (let i = 1; i < intervals.length; i++) {
         if (intervals[i]![0] < intervals[i - 1]![1]) {
-          throw new BadRequestException(
-            `Hay horarios superpuestos el día ${DAY_NAMES[dayOfWeek]}`,
-          );
+          throw new BadRequestException(`Hay horarios superpuestos el día ${DAY_NAMES[dayOfWeek]}`);
         }
       }
     }
@@ -146,16 +116,11 @@ export class BusinessHoursService {
     shifts: BusinessHoursShift[],
     activeShift: BusinessHoursShift | null,
   ): string | null {
-    const {
-      dayOfWeek: todayDow,
-      time: nowTime,
-      dateStr: todayDateStr,
-    } = zonedNow(now, timezone);
+    const { dayOfWeek: todayDow, time: nowTime, dateStr: todayDateStr } = zonedNow(now, timezone);
 
     if (activeShift) {
       const closesToday =
-        activeShift.dayOfWeek !== todayDow ||
-        !crossesMidnight(activeShift.openTime, activeShift.closeTime);
+        activeShift.dayOfWeek !== todayDow || !crossesMidnight(activeShift.openTime, activeShift.closeTime);
       const dateStr = closesToday ? todayDateStr : addDays(todayDateStr, 1);
       return zonedTimeToUtcISO(dateStr, activeShift.closeTime, timezone);
     }
@@ -163,11 +128,7 @@ export class BusinessHoursService {
     for (let offset = 0; offset <= 7; offset++) {
       const dow = (todayDow + offset) % 7;
       const next = shifts
-        .filter(
-          (shift) =>
-            shift.dayOfWeek === dow &&
-            (offset !== 0 || shift.openTime > nowTime),
-        )
+        .filter((shift) => shift.dayOfWeek === dow && (offset !== 0 || shift.openTime > nowTime))
         .sort((a, b) => (a.openTime < b.openTime ? -1 : 1))[0];
       if (!next) continue;
       const dateStr = addDays(todayDateStr, offset);

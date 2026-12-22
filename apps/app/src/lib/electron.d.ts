@@ -3,9 +3,6 @@ export {};
 declare global {
   interface Window {
     electron?: {
-      db: {
-        query: <T = unknown>(sql: string, params?: unknown[]) => Promise<T>;
-      };
       store: {
         get: <T = unknown>(key: string) => Promise<T | undefined>;
         set: (key: string, value: unknown) => Promise<void>;
@@ -14,7 +11,8 @@ declare global {
         openExternal: (url: string) => Promise<void>;
       };
       print: {
-        job: (printJob: unknown, accessToken: string | null) => Promise<void>;
+        /** `apiBaseUrl` absoluta: el main la usa para reportar CONFIRMED/FAILED del trabajo. */
+        job: (printJob: unknown, accessToken: string | null, apiBaseUrl: string) => Promise<void>;
       };
       platform: "win32" | "darwin" | "linux";
     };

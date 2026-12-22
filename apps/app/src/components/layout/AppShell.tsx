@@ -30,7 +30,7 @@ import { UserMenu } from "@/components/layout/UserMenu";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 import { useModules } from "@/hooks/useModules";
 import { useRole } from "@/hooks/useRole";
-import { apiClient, type ApiEnvelope } from "@/lib/api-client";
+import { absoluteApiBaseUrl, apiClient, type ApiEnvelope } from "@/lib/api-client";
 import { connectSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth.store";
@@ -143,7 +143,7 @@ export function AppShell() {
     const socket = connectSocket(restaurant.id);
     const handlePrintJob = ({ printJob }: { printJob: unknown }) => {
       const accessToken = useAuthStore.getState().accessToken;
-      void window.electron?.print?.job(printJob, accessToken);
+      void window.electron?.print?.job(printJob, accessToken, absoluteApiBaseUrl());
     };
     // No es parte del puente con Electron — este evento solo le avisa a CUALQUIER pantalla
     // conectada que un ticket real (no una prueba, que ya tiene su propio aviso) falló, para que el

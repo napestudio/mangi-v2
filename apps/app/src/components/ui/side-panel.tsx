@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,8 +21,11 @@ export function SidePanel({ open, onClose, title, children, className, bodyClass
   // effect de abajo, cada tecleo en un input dentro del panel re-dispara el effect y `.focus()` le
   // roba el foco al input — bug real, no hipotético (reportado al tipear en el form de alta de
   // productos). Depender solo de `open` evita eso sin tener que tocar cada pantalla que usa SidePanel.
+  // Se actualiza en un layout effect (no durante el render): corre antes que cualquier keydown.
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useLayoutEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!open) return;

@@ -1,40 +1,28 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma } from "../../../generated/prisma/client";
 import type {
   OrderStatus as PrismaOrderStatus,
   ReservationStatus as PrismaReservationStatus,
   Table as PrismaTable,
   TableShape as PrismaTableShape,
   TableStatus as PrismaTableStatus,
-} from '../../../generated/prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
-import type { CreateTableDto } from './dto/create-table.dto';
-import type { MoveTableDto } from './dto/move-table.dto';
-import type { UpdateTableDto } from './dto/update-table.dto';
-import type { UpdateTableStatusDto } from './dto/update-table-status.dto';
+} from "../../../generated/prisma/client";
+import { PrismaService } from "../../prisma/prisma.service";
+import type { CreateTableDto } from "./dto/create-table.dto";
+import type { MoveTableDto } from "./dto/move-table.dto";
+import type { UpdateTableDto } from "./dto/update-table.dto";
+import type { UpdateTableStatusDto } from "./dto/update-table-status.dto";
 
-const OPEN_ORDER_STATUSES: PrismaOrderStatus[] = ['PENDING', 'IN_PROGRESS'];
+const OPEN_ORDER_STATUSES: PrismaOrderStatus[] = ["PENDING", "IN_PROGRESS"];
 // Reservas que todavía esperan ocupar la mesa — a diferencia de Reservas (ver evaluateAvailability
 // en reservations.service.ts), acá COMPLETED tampoco bloquea: ya pasó, no hay nada que proteger.
-const BLOCKING_RESERVATION_STATUSES: PrismaReservationStatus[] = [
-  'PENDING',
-  'CONFIRMED',
-  'SEATED',
-];
+const BLOCKING_RESERVATION_STATUSES: PrismaReservationStatus[] = ["PENDING", "CONFIRMED", "SEATED"];
 
 @Injectable()
 export class TablesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(
-    restaurantId: string,
-    sectorId?: string,
-  ): Promise<Array<PrismaTable & { activeOrderCount: number }>> {
+  async findAll(restaurantId: string, sectorId?: string): Promise<Array<PrismaTable & { activeOrderCount: number }>> {
     const tables = await this.prisma.table.findMany({
       where: { restaurantId, sectorId },
       include: {
@@ -56,15 +44,12 @@ export class TablesService {
       where: { id, restaurantId },
     });
     if (!table) {
-      throw new NotFoundException('Table not found');
+      throw new NotFoundException("Table not found");
     }
     return table;
   }
 
-  async create(
-    restaurantId: string,
-    dto: CreateTableDto,
-  ): Promise<PrismaTable> {
+  async create(restaurantId: string, dto: CreateTableDto): Promise<PrismaTable> {
     await this.requireSector(restaurantId, dto.sectorId);
     await this.ensureNumberAvailable(restaurantId, dto.number);
     return this.prisma.table.create({
@@ -76,11 +61,7 @@ export class TablesService {
     });
   }
 
-  async update(
-    restaurantId: string,
-    id: string,
-    dto: UpdateTableDto,
-  ): Promise<PrismaTable> {
+  async update(restaurantId: string, id: string, dto: UpdateTableDto): Promise<PrismaTable> {
     await this.findOne(restaurantId, id);
     if (dto.sectorId) {
       await this.requireSector(restaurantId, dto.sectorId);
@@ -104,9 +85,7 @@ export class TablesService {
       where: { tableId: id, status: { in: OPEN_ORDER_STATUSES } },
     });
     if (activeOrders > 0) {
-      throw new ConflictException(
-        'No se puede eliminar una mesa con pedidos activos',
-      );
+      throw new ConflictException("No se puede eliminar una mesa con pedidos activos");
     }
 
     const activeReservations = await this.prisma.reservationTable.count({
@@ -116,9 +95,7 @@ export class TablesService {
       },
     });
     if (activeReservations > 0) {
-      throw new ConflictException(
-        'No se puede eliminar una mesa con reservas activas',
-      );
+      throw new ConflictException("No se puede eliminar una mesa con reservas activas");
     }
 
     // Reservas CANCELED/NO_SHOW/COMPLETED no bloquean, pero su ReservationTable sigue
@@ -130,32 +107,19 @@ export class TablesService {
     try {
       await this.prisma.table.delete({ where: { id } });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2003'
-      ) {
-        throw new ConflictException(
-          'No se puede eliminar esta mesa porque tiene reservas asociadas',
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+        throw new ConflictException("No se puede eliminar esta mesa porque tiene reservas asociadas");
       }
       throw error;
     }
   }
 
-  async move(
-    restaurantId: string,
-    id: string,
-    dto: MoveTableDto,
-  ): Promise<PrismaTable> {
+  async move(restaurantId: string, id: string, dto: MoveTableDto): Promise<PrismaTable> {
     await this.findOne(restaurantId, id);
     return this.prisma.table.update({ where: { id }, data: dto });
   }
 
-  async updateStatus(
-    restaurantId: string,
-    id: string,
-    dto: UpdateTableStatusDto,
-  ): Promise<PrismaTable> {
+  async updateStatus(restaurantId: string, id: string, dto: UpdateTableStatusDto): Promise<PrismaTable> {
     await this.findOne(restaurantId, id);
     return this.prisma.table.update({
       where: { id },
@@ -163,23 +127,16 @@ export class TablesService {
     });
   }
 
-  private async requireSector(
-    restaurantId: string,
-    sectorId: string,
-  ): Promise<void> {
+  private async requireSector(restaurantId: string, sectorId: string): Promise<void> {
     const sector = await this.prisma.sector.findFirst({
       where: { id: sectorId, restaurantId },
     });
     if (!sector) {
-      throw new BadRequestException('Sector not found');
+      throw new BadRequestException("Sector not found");
     }
   }
 
-  private async ensureNumberAvailable(
-    restaurantId: string,
-    number: string,
-    excludeId?: string,
-  ): Promise<void> {
+  private async ensureNumberAvailable(restaurantId: string, number: string, excludeId?: string): Promise<void> {
     const existing = await this.prisma.table.findFirst({
       where: {
         restaurantId,

@@ -16,8 +16,29 @@ export const registerPayloadSchema = z.object({
     .regex(/^[a-z0-9]+$/, "El usuario solo puede tener letras y números, sin espacios ni símbolos"),
   email: z.string().email("Ingresá un email válido"),
   password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+  /** Token del link de invitación (`/register?token=…`). Sin invitación válida no hay registro. */
+  inviteToken: z.string().min(1, "Falta la invitación"),
 });
 export type RegisterPayload = z.infer<typeof registerPayloadSchema>;
+
+/** Respuesta de `GET /auth/invites/:token`. */
+export const registrationInviteStatusSchema = z.object({
+  valid: z.boolean(),
+  /** Si la invitación está atada a un email, el formulario lo precarga y lo deja fijo. */
+  email: z.string().nullable(),
+});
+export type RegistrationInviteStatus = z.infer<typeof registrationInviteStatusSchema>;
+
+export const forgotPasswordPayloadSchema = z.object({
+  email: z.string().email("Ingresá un email válido"),
+});
+export type ForgotPasswordPayload = z.infer<typeof forgotPasswordPayloadSchema>;
+
+export const resetPasswordPayloadSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+});
+export type ResetPasswordPayload = z.infer<typeof resetPasswordPayloadSchema>;
 
 export const loginPayloadSchema = z.object({
   usernameOrEmail: z.string().min(1),

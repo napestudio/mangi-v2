@@ -18,6 +18,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { SubscriptionsService } from "../subscriptions/subscriptions.service";
 import type { ValidatedRefreshToken } from "./strategies/jwt-refresh.strategy";
 import type { RegisterDto } from "./dto/register.dto";
+import { RegistrationInvitesService } from "./registration-invites.service";
 import type { LoginDto } from "./dto/login.dto";
 import type { AccessTokenPayload, RefreshTokenPayload } from "./types";
 
@@ -30,10 +31,12 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly subscriptionsService: SubscriptionsService,
+    private readonly registrationInvites: RegistrationInvitesService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
+    await this.registrationInvites.assertUsable(dto.inviteToken, dto.email);
     const slug = dto.slug ?? slugify(dto.restaurantName);
 
     const [existingSlug, existingEmail] = await Promise.all([
@@ -67,6 +70,9 @@ export class AuthService {
           restaurantId: restaurant.id,
         },
       });
+
+      // Dentro de la transacción: si otro registro ya usó la invitación, se deshace todo el alta.
+      await this.registrationInvites.consume(tx, dto.inviteToken, dto.email, restaurant.id);
 
       // Todos los módulos arrancan en trial — el modelo de negocio es "probá todo primero,
       // después elegís qué te quedás" (pedido explícito del usuario), no un alta mínima en CORE.

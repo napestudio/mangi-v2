@@ -30,4 +30,9 @@ export class RegisterDto {
   @IsString()
   @MinLength(8, { message: "La contraseña debe tener al menos 8 caracteres" })
   password!: string;
+
+  /** Token del link de invitación — ver `RegistrationInvitesService`. */
+  @IsString()
+  @MinLength(1, { message: "Falta la invitación" })
+  inviteToken!: string;
 }

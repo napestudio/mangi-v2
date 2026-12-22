@@ -6,6 +6,8 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import configuration from "./config/configuration";
 import { validate } from "./config/env.validation";
 import { AuditModule } from "./common/audit/audit.module";
+import { CryptoModule } from "./common/crypto/crypto.module";
+import { MailModule } from "./common/mail/mail.module";
 import { RedisModule } from "./common/redis/redis.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { AuthModule } from "./modules/auth/auth.module";
@@ -53,6 +55,8 @@ import { WebsocketsModule } from "./modules/websockets/websockets.module";
     RedisModule,
     PrismaModule,
     AuditModule,
+    CryptoModule,
+    MailModule,
     AuthModule,
     UsersModule,
     RestaurantsModule,

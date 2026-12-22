@@ -14,7 +14,7 @@ pnpm workspace + Turborepo. `pnpm-workspace.yaml`: `apps/*` and `packages/*`.
 - `packages/shared` — Zod schemas + enums (`Module`, etc.) shared by `apps/api` and `apps/app`, built with `tsup`.
 - `packages/tsconfig` — shared base tsconfig.
 
-Deployment today is cloud-only: one Postgres + one API instance that both the browser app and every Electron install talk to directly (`VITE_API_URL`, baked in at `apps/app`'s Vite build). There is no local/offline/multi-terminal mode yet.
+Deployment is cloud-only: one server (Linode, São Paulo) running Postgres + Redis + the API + Caddy via `deploy/docker-compose.prod.yml`; the browser app and every Electron install talk to it directly (`VITE_API_URL`, baked in at `apps/app`'s Vite build). The Electron installer bundles the UI and auto-updates from the server. Full runbook (server setup, deploy, registration invites, backups, desktop releases): `deploy/README.md`. There is no local/offline/multi-terminal mode yet (planned as v2: a local server running the same API, not business logic duplicated in SQLite).
 
 ## Conventions
 
@@ -42,7 +42,10 @@ cd apps/api && pnpm test:e2e          # jest against ./test/jest-e2e.json
 cd apps/app && pnpm exec vite build   # regenerates routeTree.gen.ts (TanStack Router) and confirms the bundle compiles
 cd apps/e2e && pnpm test:e2e          # playwright, chromium project
 cd apps/e2e && pnpm test:e2e:electron # builds desktop first, then runs the electron project
+cd apps/api && pnpm cli:create-invite -- --email x@y.com  # registration invite link (needs `nest build` first; prod: see deploy/README.md)
 ```
+
+Registration requires an invite link (`/register?token=…`), so to get a fresh account locally create an invite first. Without `RESEND_API_KEY` (dev), invite and password-reset emails are printed to the API log instead of sent. The API won't boot without `FISCAL_ENCRYPTION_KEY` in `apps/api/.env` (see `.env.example`).
 
 Docker (Postgres 16 + Redis 7, see `docker-compose.yml`):
 

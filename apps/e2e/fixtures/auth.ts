@@ -1,9 +1,33 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { Client } from "pg";
+
+const DATABASE_URL = process.env["E2E_DATABASE_URL"] ?? "postgresql://postgres:postgres@localhost:5432/mangiar";
 
 export interface TestAccount {
   usernameOrEmail: string;
   password: string;
   restaurantName: string;
+}
+
+/**
+ * `POST /auth/register` exige una invitación. En producción se crean con el CLI de la API; acá se
+ * inserta directo en Postgres (mismo formato: se guarda el SHA-256 del token, nunca el token).
+ */
+async function createRegistrationInvite(): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO "RegistrationInvite" ("id", "tokenHash", "expiresAt") VALUES ($1, $2, now() + interval '1 hour')`,
+      [randomUUID(), tokenHash],
+    );
+  } finally {
+    await client.end();
+  }
+  return token;
 }
 
 /**
@@ -14,6 +38,7 @@ export async function registerTestAccount(request: APIRequestContext, apiBaseURL
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const password = "Test1234!";
   const restaurantName = `E2E Restaurant ${suffix}`;
+  const inviteToken = await createRegistrationInvite();
 
   const response = await request.post(`${apiBaseURL}/auth/register`, {
     data: {
@@ -22,6 +47,7 @@ export async function registerTestAccount(request: APIRequestContext, apiBaseURL
       username: `e2e${suffix}`,
       email: `e2e_${suffix}@example.test`,
       password,
+      inviteToken,
     },
   });
 

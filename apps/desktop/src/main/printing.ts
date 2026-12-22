@@ -117,19 +117,26 @@ export interface IncomingPrintJob {
   printer: PrinterRef;
 }
 
-const API_BASE_URL = process.env["MANGIAR_API_URL"] ?? "http://localhost:3000";
-
-export async function handlePrintJob(printJob: IncomingPrintJob, accessToken: string | null): Promise<void> {
+/**
+ * `apiBaseUrl` la manda la interfaz con cada trabajo (es la misma `VITE_API_URL` con la que se
+ * buildeó, ya absoluta). Antes salía de una env var con default `http://localhost:3000`, que en el
+ * instalador apunta a la PC del restaurante: los trabajos quedaban colgados en PENDING.
+ */
+export async function handlePrintJob(
+  printJob: IncomingPrintJob,
+  accessToken: string | null,
+  apiBaseUrl: string,
+): Promise<void> {
   try {
     if (printJob.printer.connectionType === "NETWORK") {
       await printNetwork(printJob);
     } else {
       await printUsb(printJob);
     }
-    await reportStatus(printJob.id, "CONFIRMED", accessToken);
+    await reportStatus(apiBaseUrl, printJob.id, "CONFIRMED", accessToken);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown printing error";
-    await reportStatus(printJob.id, "FAILED", accessToken, message);
+    await reportStatus(apiBaseUrl, printJob.id, "FAILED", accessToken, message);
   }
 }
 
@@ -490,14 +497,17 @@ function escapeHtml(text: string): string {
 }
 
 async function reportStatus(
+  apiBaseUrl: string,
   printJobId: string,
   status: "CONFIRMED" | "FAILED",
   accessToken: string | null,
   errorMessage?: string,
 ): Promise<void> {
   if (!accessToken) return;
+  const protocol = URL.canParse(apiBaseUrl) ? new URL(apiBaseUrl).protocol : null;
+  if (protocol !== "https:" && protocol !== "http:") return;
   try {
-    await fetch(`${API_BASE_URL}/print-jobs/${printJobId}/status`, {
+    await fetch(`${apiBaseUrl}/print-jobs/${printJobId}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ status, errorMessage }),

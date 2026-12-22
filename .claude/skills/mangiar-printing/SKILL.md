@@ -57,6 +57,12 @@ El único módulo que necesariamente toca `apps/desktop` además de `apps/api`/`
 
 - **Gating por rol**: solo las mutaciones de `stations.controller.ts`/`printers.controller.ts` (crear/editar/eliminar estación o impresora) son `@Roles(ADMIN, MANAGER)` — las lecturas (`GET`), el heartbeat, "Prueba de impresión", y todo `print-jobs.controller.ts` (disparar/reimprimir) siguen abiertos a cualquier rol autenticado, porque son operación del día a día, no configuración. Ver `mangiar-auth`.
 
+## Instalador de producción (2026-12)
+
+- **El main reporta CONFIRMED/FAILED a la URL que le pasa la interfaz**: `window.electron.print.job(printJob, accessToken, apiBaseUrl)` — `AppShell.tsx` manda `absoluteApiBaseUrl()` (`lib/api-client.ts`, la `VITE_API_URL` del build hecha absoluta). Antes salía de `MANGIAR_API_URL` con default `http://localhost:3000`, que en el instalador apuntaba a la PC del restaurante y dejaba todos los trabajos en `PENDING`. `reportStatus()` ignora URLs que no sean http(s).
+- **Una sola instancia por PC** (`app.requestSingleInstanceLock()` en `main/index.ts`): con dos ventanas en la misma PC, las dos recibían cada `print:job` por el socket e imprimían doble. Abrir la app de nuevo enfoca la ventana existente. Esto **no** resuelve el caso de dos PCs distintas (ver limitación de multi-terminal).
+- El preload ya no expone `db.query` (SQL crudo al renderer); `shell.openExternal` solo acepta http(s).
+
 ## Limitaciones conocidas
 
 - El `width` en caracteres por línea (`getCharsPerLine`: 48 para 80mm, 32 para 58mm — ajustado desde 42/32 a pedido del usuario) sigue siendo una aproximación estándar de industria; quedó validado en la práctica recién el 2026-10-08 contra la impresora Epson real del usuario vía la línea de `x` del ticket de prueba (si en otra impresora esa línea sale desalineada o cortada, ese es el primer valor a ajustar).

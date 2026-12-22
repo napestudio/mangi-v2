@@ -1,6 +1,11 @@
 export interface AppConfig {
+  nodeEnv: string;
+  isProduction: boolean;
   port: number;
-  corsOrigin: string;
+  /** Orígenes permitidos (web + Electron `app://mangiar`), compartidos por HTTP y WebSockets. */
+  corsOrigins: string[];
+  /** URL pública de `apps/app` — base de los links que van en los mails (invitación, reset). */
+  appUrl: string;
   redisUrl: string;
   jwt: {
     accessSecret: string;
@@ -8,18 +13,41 @@ export interface AppConfig {
     accessExpires: string;
     refreshExpires: string;
   };
+  mail: {
+    resendApiKey: string | null;
+    from: string;
+  };
+  fiscalEncryptionKey: string;
 }
 
-export default (): { app: AppConfig } => ({
-  app: {
-    port: parseInt(process.env["PORT"] ?? "3000", 10),
-    corsOrigin: process.env["CORS_ORIGIN"] ?? "http://localhost:5173",
-    redisUrl: process.env["REDIS_URL"] ?? "redis://localhost:6379",
-    jwt: {
-      accessSecret: process.env["JWT_ACCESS_SECRET"] ?? "",
-      refreshSecret: process.env["JWT_REFRESH_SECRET"] ?? "",
-      accessExpires: process.env["JWT_ACCESS_EXPIRES"] ?? "15m",
-      refreshExpires: process.env["JWT_REFRESH_EXPIRES"] ?? "30d",
+export function parseCorsOrigins(raw: string | undefined): string[] {
+  return (raw ?? "http://localhost:5173")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+}
+
+export default (): { app: AppConfig } => {
+  const nodeEnv = process.env["NODE_ENV"] ?? "development";
+  return {
+    app: {
+      nodeEnv,
+      isProduction: nodeEnv === "production",
+      port: parseInt(process.env["PORT"] ?? "3000", 10),
+      corsOrigins: parseCorsOrigins(process.env["CORS_ORIGIN"]),
+      appUrl: (process.env["APP_URL"] ?? "http://localhost:5173").replace(/\/+$/, ""),
+      redisUrl: process.env["REDIS_URL"] ?? "redis://localhost:6379",
+      jwt: {
+        accessSecret: process.env["JWT_ACCESS_SECRET"] ?? "",
+        refreshSecret: process.env["JWT_REFRESH_SECRET"] ?? "",
+        accessExpires: process.env["JWT_ACCESS_EXPIRES"] ?? "15m",
+        refreshExpires: process.env["JWT_REFRESH_EXPIRES"] ?? "30d",
+      },
+      mail: {
+        resendApiKey: process.env["RESEND_API_KEY"] || null,
+        from: process.env["MAIL_FROM"] ?? "Mangiar <no-reply@localhost>",
+      },
+      fiscalEncryptionKey: process.env["FISCAL_ENCRYPTION_KEY"] ?? "",
     },
-  },
-});
+  };
+};

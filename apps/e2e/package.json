@@ -12,6 +12,8 @@
     "@mangiar/tsconfig": "workspace:*",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.4",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "playwright": "^1.63.0",
     "typescript": "^5.9.3"
   }

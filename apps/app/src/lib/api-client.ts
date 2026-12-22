@@ -3,6 +3,15 @@ import { useAuthStore } from "../stores/auth.store";
 
 const API_BASE_URL: string = import.meta.env["VITE_API_URL"] ?? "/api";
 
+/**
+ * URL absoluta de la API, para quien no puede resolver una relativa (el proceso main de Electron
+ * reporta el estado de cada impresión con `fetch`). En dev sin `VITE_API_URL` queda
+ * `http://localhost:5173/api`, que el proxy de Vite reenvía a la API.
+ */
+export function absoluteApiBaseUrl(): string {
+  return new URL(API_BASE_URL, window.location.href).href.replace(/\/+$/, "");
+}
+
 export interface ApiEnvelope<T> {
   success: true;
   data: T;

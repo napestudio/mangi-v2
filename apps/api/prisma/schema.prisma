@@ -54,6 +54,8 @@ enum AuditAction {
   USER_DEACTIVATED
   USER_REACTIVATED
   USER_DELETED
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
 }
 
 enum SubscriptionStatus {
@@ -281,6 +283,7 @@ model User {
   @@index([restaurantId])
 }
 
+/// `token` guarda el hash SHA-256 (hex) del token que viaja en el link del mail, nunca el token en claro.
 model PasswordResetToken {
   id        String    @id @default(cuid())
   token     String    @unique
@@ -360,6 +363,22 @@ model Restaurant {
   expenses            Expense[]
   auditLogs           AuditLog[]
   orderNumberCounters OrderNumberCounter[]
+  registrationInvite  RegistrationInvite?
+}
+
+/// Invitación de un solo uso para registrar un restaurante nuevo (POST /auth/register la exige).
+/// Se crean con `dist/src/cli/create-invite.js` — no hay panel admin todavía.
+model RegistrationInvite {
+  id           String      @id @default(cuid())
+  /// Hash SHA-256 (hex) del token del link; el token en claro nunca se guarda.
+  tokenHash    String      @unique
+  /// Si está, el registro exige este mismo email para el usuario ADMIN.
+  email        String?
+  expiresAt    DateTime
+  usedAt       DateTime?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  restaurantId String?     @unique
+  createdAt    DateTime    @default(now())
 }
 
 model ReservedSlug {

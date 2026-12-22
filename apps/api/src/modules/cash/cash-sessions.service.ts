@@ -1,6 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditAction, computeExpectedByMethod } from "@mangiar/shared";
-import type { CashRegisterSession as PrismaCashRegisterSession, PrintJob as PrismaPrintJob } from "../../../generated/prisma/client";
+import type {
+  CashRegisterSession as PrismaCashRegisterSession,
+  PrintJob as PrismaPrintJob,
+} from "../../../generated/prisma/client";
 import { AuditLogService } from "../../common/audit/audit-log.service";
 import { PrintJobsService } from "../printing/print-jobs.service";
 import { PrismaService } from "../../prisma/prisma.service";

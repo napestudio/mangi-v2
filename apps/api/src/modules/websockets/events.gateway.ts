@@ -13,6 +13,7 @@ import {
 import { SkipThrottle } from "@nestjs/throttler";
 import { TableStatus } from "@mangiar/shared";
 import type { Server, Socket } from "socket.io";
+import { PrismaService } from "../../prisma/prisma.service";
 import type { AccessTokenPayload } from "../auth/types";
 import { TablesService } from "../salon/tables.service";
 
@@ -27,8 +28,9 @@ interface UpdateTableStatusPayload {
   status: TableStatus;
 }
 
+// CORS del socket: lo configura `ConfiguredIoAdapter` (main.ts) con la misma lista que HTTP.
 @SkipThrottle()
-@WebSocketGateway({ cors: { origin: true, credentials: true } })
+@WebSocketGateway()
 export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
@@ -39,18 +41,46 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly tablesService: TablesService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async handleConnection(client: Socket): Promise<void> {
+    const restaurantId = await this.authenticatedRestaurantId(client);
+    if (!restaurantId) {
+      this.logger.warn(`Rejected unauthenticated socket ${client.id}`);
+      client.disconnect(true);
+    }
+  }
+
+  /**
+   * Resuelve (una sola vez por socket) el restaurant del usuario autenticado. Los handlers de
+   * mensajes lo esperan con `await`: el cliente emite `subscribe:restaurant` apenas conecta, y ese
+   * mensaje llega antes de que termine la consulta a la base de `handleConnection`.
+   * El tenant sale siempre del usuario autenticado, nunca del payload que manda el cliente.
+   */
+  private authenticatedRestaurantId(client: Socket): Promise<string | null> {
+    const cached = client.data["restaurantId"] as Promise<string | null> | undefined;
+    if (cached) return cached;
+    const pending = this.resolveRestaurantId(client);
+    client.data["restaurantId"] = pending;
+    return pending;
+  }
+
+  private async resolveRestaurantId(client: Socket): Promise<string | null> {
     try {
       const token = this.extractToken(client);
       const payload = await this.jwtService.verifyAsync<AccessTokenPayload>(token, {
         secret: this.configService.getOrThrow<string>("app.jwt.accessSecret"),
       });
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { restaurantId: true, isActive: true },
+      });
+      if (!user?.isActive || !user.restaurantId) return null;
       client.data["userId"] = payload.sub;
+      return user.restaurantId;
     } catch {
-      this.logger.warn(`Rejected unauthenticated socket ${client.id}`);
-      client.disconnect(true);
+      return null;
     }
   }
 
@@ -59,12 +89,29 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage("subscribe:restaurant")
-  handleSubscribeRestaurant(@ConnectedSocket() client: Socket, @MessageBody() body: SubscribeRestaurantPayload): void {
-    void client.join(this.restaurantRoom(body.restaurantId));
+  async handleSubscribeRestaurant(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() body: SubscribeRestaurantPayload,
+  ): Promise<void> {
+    const restaurantId = await this.authenticatedRestaurantId(client);
+    if (!restaurantId) return;
+    if (body.restaurantId !== restaurantId) {
+      this.logger.warn(`Socket ${client.id} tried to join foreign restaurant ${body.restaurantId}`);
+      return;
+    }
+    await client.join(this.restaurantRoom(restaurantId));
   }
 
   @SubscribeMessage("table:update_status")
-  async handleTableUpdateStatus(@MessageBody() body: UpdateTableStatusPayload): Promise<void> {
+  async handleTableUpdateStatus(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() body: UpdateTableStatusPayload,
+  ): Promise<void> {
+    const restaurantId = await this.authenticatedRestaurantId(client);
+    if (!restaurantId || body.restaurantId !== restaurantId) {
+      this.logger.warn(`Socket ${client.id} tried to update a table outside its restaurant`);
+      return;
+    }
     if (!Object.values(TableStatus).includes(body.status)) {
       this.logger.warn(`Rejected invalid table status "${body.status}" for table ${body.tableId}`);
       return;

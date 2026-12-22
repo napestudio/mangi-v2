@@ -1,6 +1,7 @@
 import { loginPayloadSchema, type LoginPayload } from "@mangiar/shared";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { isAxiosError } from "axios";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +14,17 @@ export const Route = createFileRoute("/_auth/login")({
   component: LoginPage,
 });
 
+function loginErrorMessage(error: unknown): string {
+  if (isAxiosError(error) && error.response?.status === 429) {
+    return "Demasiados intentos. Esperá un minuto y probá de nuevo.";
+  }
+  if (isAxiosError(error) && !error.response) {
+    return "No se pudo conectar con el servidor. Revisá la conexión a internet.";
+  }
+  return "Credenciales inválidas";
+}
+
+// El registro no se linkea desde acá a propósito: solo se llega con un link de invitación (/register?token=…).
 function LoginPage() {
   const navigate = useNavigate();
   const login = useLogin();
@@ -42,21 +54,20 @@ function LoginPage() {
             {errors.usernameOrEmail && <p className="text-xs text-red-600">{errors.usernameOrEmail.message}</p>}
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="password">Contraseña</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="password">Contraseña</Label>
+              <Link to="/forgot-password" className="text-xs text-neutral-500 underline">
+                ¿Olvidaste tu contraseña?
+              </Link>
+            </div>
             <PasswordInput id="password" {...register("password")} />
             {errors.password && <p className="text-xs text-red-600">{errors.password.message}</p>}
           </div>
-          {login.isError && <p className="text-sm text-red-600">Credenciales inválidas</p>}
+          {login.isError && <p className="text-sm text-red-600">{loginErrorMessage(login.error)}</p>}
           <Button type="submit" disabled={login.isPending}>
             {login.isPending ? "Ingresando..." : "Ingresar"}
           </Button>
         </form>
-        <p className="mt-4 text-center text-sm text-neutral-500">
-          ¿No tenés cuenta?{" "}
-          <Link to="/register" className="font-medium text-neutral-900 underline">
-            Registrate
-          </Link>
-        </p>
       </CardContent>
     </Card>
   );

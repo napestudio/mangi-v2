@@ -4,11 +4,20 @@
   "directories": {
     "output": "release"
   },
-  "files": ["dist/**/*", "package.json"],
-  "icon": "build/icon.png",
+  "files": ["dist/**/*", "build/icon.png", "package.json"],
+  "extraResources": [{ "from": "../app/dist", "to": "ui" }],
+  "publish": {
+    "provider": "generic",
+    "url": "${env.MANGIAR_UPDATES_URL}"
+  },
+  "icon": "build/icon-512.png",
   "win": {
     "target": ["nsis"],
-    "icon": "build/icon.ico"
+    "icon": "build/icon-512.png"
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false
   },
   "mac": {
     "target": ["dmg"]
