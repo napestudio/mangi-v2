@@ -1,13 +1,12 @@
-import { BadRequestException, Inject, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuditAction } from "@mangiar/shared";
-import * as bcrypt from "bcrypt";
-import type Redis from "ioredis";
+import * as bcrypt from "bcryptjs";
 import { AuditLogService } from "../../common/audit/audit-log.service";
 import { generateOpaqueToken, hashOpaqueToken } from "../../common/crypto/opaque-token";
 import { passwordResetMail } from "../../common/mail/mail-templates";
+import { KeyValueStore } from "../../common/kv/key-value-store";
 import { MailService } from "../../common/mail/mail.service";
-import { REDIS_CLIENT } from "../../common/redis/redis.module";
 import { PrismaService } from "../../prisma/prisma.service";
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -23,7 +22,7 @@ export class PasswordResetService {
     private readonly mail: MailService,
     private readonly audit: AuditLogService,
     private readonly configService: ConfigService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly kv: KeyValueStore,
   ) {}
 
   /**
@@ -90,10 +89,9 @@ export class PasswordResetService {
 
     // Cierra todas las sesiones abiertas: cualquier refresh token emitido antes de este segundo deja de servir.
     const refreshTtlSeconds = 60 * 60 * 24 * 31;
-    await this.redis.set(
+    await this.kv.setWithTtl(
       sessionsValidAfterKey(record.userId),
       String(Math.floor(now.getTime() / 1000)),
-      "EX",
       refreshTtlSeconds,
     );
 

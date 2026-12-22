@@ -1,11 +1,14 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, globalShortcut, Menu, net, protocol } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, Menu, net, protocol } from "electron";
 import { registerIpcHandlers } from "./ipc-handlers";
+import { startLocalServer, type LocalServerHandle } from "./local-server";
 import { registerUpdates } from "./updates";
 
 const isDev = process.env["NODE_ENV"] === "development";
+
+let localServer: LocalServerHandle | null = null;
 
 /**
  * La interfaz (build de apps/app) se sirve por un protocolo propio en vez de `file://`:
@@ -76,10 +79,22 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     registerAppProtocol();
     registerIpcHandlers();
+    // Modo offline, fase 1: el servidor local se levanta con MANGIAR_LOCAL_SERVER=1 (todavía sin
+    // interruptor en la interfaz). Tiene que estar arriba antes de abrir la ventana.
+    if (process.env["MANGIAR_LOCAL_SERVER"] === "1") {
+      try {
+        localServer = await startLocalServer();
+      } catch (error) {
+        dialog.showErrorBox(
+          "No se pudo iniciar el servidor local",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
     // Actualizaciones: las descarga/instala el ADMIN desde Configuración → Versión (ver updates.ts).
     registerUpdates();
     createWindow();
@@ -106,4 +121,15 @@ app.on("window-all-closed", () => {
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
+});
+
+// Apaga la API local y Postgres antes de salir: cortar Postgres de golpe arriesga la base local.
+let shuttingDown = false;
+app.on("before-quit", (event) => {
+  if (!localServer || shuttingDown) return;
+  event.preventDefault();
+  shuttingDown = true;
+  const server = localServer;
+  localServer = null;
+  void server.stop().finally(() => app.quit());
 });

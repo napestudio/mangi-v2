@@ -37,6 +37,15 @@ class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
+  HOST?: string;
+
+  /** `cloud` (default) o `local` (servidor local del modo offline, dentro de Electron). */
+  @IsOptional()
+  @IsIn(["cloud", "local"])
+  DEPLOYMENT_MODE?: string;
+
+  @IsOptional()
+  @IsString()
   APP_URL?: string;
 
   /** URL pública de `apps/web`, ej. `https://mangiar.com.ar` — base de los QR de las cartas. */
@@ -69,10 +78,13 @@ export function validate(config: Record<string, unknown>): EnvironmentVariables 
     problems.push("FISCAL_ENCRYPTION_KEY must be 32 bytes encoded in base64 (generate with `openssl rand -base64 32`)");
   }
 
-  if (validatedConfig.NODE_ENV === "production") {
+  // El servidor local no manda mails ni arma links públicos: esas variables solo se exigen en la nube.
+  if (validatedConfig.NODE_ENV === "production" && validatedConfig.DEPLOYMENT_MODE !== "local") {
     for (const key of ["APP_URL", "PUBLIC_WEB_URL", "RESEND_API_KEY", "MAIL_FROM"] as const) {
       if (!validatedConfig[key]) problems.push(`${key} is required when NODE_ENV=production`);
     }
+  }
+  if (validatedConfig.NODE_ENV === "production") {
     if (validatedConfig.JWT_ACCESS_SECRET.length < 32 || validatedConfig.JWT_REFRESH_SECRET.length < 32) {
       problems.push("JWT secrets must be at least 32 characters in production");
     }

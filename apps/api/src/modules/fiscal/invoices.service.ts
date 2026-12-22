@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import type { IssuerCondition, Receiver, VoucherAmounts } from "facturas";
 import type { Invoice as PrismaInvoice, Prisma } from "../../../generated/prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -11,6 +12,7 @@ export class InvoicesService {
     private readonly prisma: PrismaService,
     private readonly fiscalConfigService: FiscalConfigService,
     private readonly arcaClientFactory: ArcaClientFactory,
+    private readonly configService: ConfigService,
   ) {}
 
   findAll(restaurantId: string): Promise<PrismaInvoice[]> {
@@ -26,6 +28,13 @@ export class InvoicesService {
   }
 
   async createForOrder(restaurantId: string, orderId: string): Promise<PrismaInvoice> {
+    // Modo offline (decisión D3 de mangiar-offline): AFIP necesita internet y la PC del local no
+    // tiene las credenciales. La venta se cierra igual; facturar es opcional.
+    if (this.configService.get<boolean>("app.isLocal", false)) {
+      throw new ConflictException(
+        "La facturación electrónica no está disponible en modo offline. La venta quedó registrada igual.",
+      );
+    }
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, restaurantId },
       include: { client: true },

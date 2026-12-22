@@ -5,9 +5,7 @@ import { test as base, type Page } from "@playwright/test";
 import { _electron as electron, type ElectronApplication } from "playwright";
 
 const DESKTOP_ROOT = path.resolve(__dirname, "../../desktop");
-// Resolve the Electron binary from apps/desktop's own node_modules — it's the exact
-// version that better-sqlite3 was rebuilt against (electron-rebuild), so launching
-// any other copy risks a native-module ABI mismatch.
+// Electron de apps/desktop (la misma versión con la que se empaqueta la app).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ELECTRON_BINARY = require(path.join(DESKTOP_ROOT, "node_modules/electron")) as unknown as string;
 

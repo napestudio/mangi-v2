@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { ConflictException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService, type JwtSignOptions } from "@nestjs/jwt";
 import { Module, RESERVED_SLUGS } from "@mangiar/shared";
 import type { AuthResponse } from "@mangiar/shared";
-import * as bcrypt from "bcrypt";
-import type Redis from "ioredis";
-import { REDIS_CLIENT } from "../../common/redis/redis.module";
+import * as bcrypt from "bcryptjs";
+import { KeyValueStore } from "../../common/kv/key-value-store";
 import { slugify } from "../../common/slugify";
 import type {
   Module as PrismaModule,
@@ -32,7 +31,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly subscriptionsService: SubscriptionsService,
     private readonly registrationInvites: RegistrationInvitesService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly kv: KeyValueStore,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -185,6 +184,6 @@ export class AuthService {
 
   private async revokeRefreshToken(jti: string, exp?: number): Promise<void> {
     const ttlSeconds = exp ? Math.max(exp - Math.floor(Date.now() / 1000), 1) : REFRESH_TOKEN_FALLBACK_TTL_SECONDS;
-    await this.redis.set(`revoked:refresh:${jti}`, "1", "EX", ttlSeconds);
+    await this.kv.setWithTtl(`revoked:refresh:${jti}`, "1", ttlSeconds);
   }
 }

@@ -1,6 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ASSIGNABLE_USER_ROLES, AuditAction, UserRole } from "@mangiar/shared";
-import * as bcrypt from "bcrypt";
+import * as bcrypt from "bcryptjs";
 import type { UserRole as PrismaUserRole } from "../../../generated/prisma/client";
 import { AuditLogService } from "../../common/audit/audit-log.service";
 import { PrismaService } from "../../prisma/prisma.service";

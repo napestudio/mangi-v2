@@ -32,11 +32,11 @@ Emisión manual (nunca automática) de comprobantes electrónicos vía ARCA (ex 
 - **`certificate`, `privateKey`, `wsaaToken` y `wsaaSign` se guardan cifrados** (AES-256-GCM, `SecretBoxService` en `common/crypto/`, `@Global()`), formato `v1:<iv>:<tag>:<ciphertext>`, clave `FISCAL_ENCRYPTION_KEY` (32 bytes base64, obligatoria — la API no arranca sin ella). Si se pierde la clave, cada restaurante tiene que recargar su certificado.
 - `FiscalConfigService.requireForRestaurant()` devuelve la config con los PEM **ya descifrados** (para `ArcaClientFactory.create()`); nunca devolver ese objeto por HTTP (para eso `toPublicView()`). Tolera filas viejas en claro con un warning; `cli/encrypt-fiscal-secrets.ts` las migra (idempotente, descarta tokens WSAA en claro).
 - Cambiar certificado, clave, CUIT o ambiente en `update()` **borra el token WSAA cacheado** (pertenece a ese par CUIT+cert+ambiente).
-- **`withLock` del session store es un lock real en Redis** (`SET NX PX 30000` + reintentos + liberación con script Lua que solo borra si el dueño sigue siendo el mismo). Antes era un no-op: dos facturas simultáneas pedían cada una un TA y ARCA rechaza el segundo ("ya posee un TA válido").
+- **`withLock` del session store es un lock real sobre `KeyValueStore`** (`setIfAbsent` con 30 s + reintentos + `compareAndDelete`; en la nube es Redis con `SET NX PX` y un script Lua) — antes se liberaba con script Lua que solo borra si el dueño sigue siendo el mismo). Antes era un no-op: dos facturas simultáneas pedían cada una un TA y ARCA rechaza el segundo ("ya posee un TA válido").
 
 ## Modo offline (diseñado, no implementado — ver `mangiar-offline`)
 
-- **En modo offline no se factura** (decisión del usuario, D3): aviso en `/invoices` y al cerrar una venta, botón "Facturar" deshabilitado, y el servidor local rechaza `POST /orders/:id/invoice` con un mensaje claro. La venta se cierra igual porque facturar es opcional. Sin CAEA ni cola de facturas pendientes por ahora.
+- **En modo offline no se factura** (decisión del usuario, D3): aviso en `/invoices` y al cerrar una venta, botón "Facturar" deshabilitado (**pendiente, fase 9**), y el servidor local rechaza `POST /orders/:id/invoice` con 409 y un mensaje claro (**ya implementado**: `InvoicesService.createForOrder` chequea `app.isLocal`). La venta se cierra igual porque facturar es opcional. Sin CAEA ni cola de facturas pendientes por ahora.
 - **Los secretos de AFIP no bajan a la PC del local**: la copia excluye `certificate`, `privateKey`, `wsaaToken` y `wsaaSign`, y la nube nunca los pisa al recibir una subida. Cualquier campo secreto nuevo de `FiscalConfiguration` tiene que seguir la misma regla.
 
 ## Limitaciones conocidas

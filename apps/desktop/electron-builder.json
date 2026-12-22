@@ -5,7 +5,15 @@
     "output": "release"
   },
   "files": ["dist/**/*", "build/icon.png", "package.json"],
-  "extraResources": [{ "from": "../app/dist", "to": "ui" }],
+  "extraResources": [
+    { "from": "../app/dist", "to": "ui" },
+    { "from": "../api/dist-local", "to": "api", "filter": ["**/*", "!**/*.map"] },
+    {
+      "from": "node_modules/@embedded-postgres/windows-x64/native",
+      "to": "postgres",
+      "filter": ["**/*", "!share/locale/**"]
+    }
+  ],
   "publish": {
     "provider": "generic",
     "url": "${env.MANGIAR_UPDATES_URL}"

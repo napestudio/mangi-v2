@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
-import { BullModule } from "@nestjs/bull";
-import { ConfigModule, ConfigService } from "@nestjs/config";
+import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import configuration from "./config/configuration";
@@ -8,7 +7,7 @@ import { validate } from "./config/env.validation";
 import { AuditModule } from "./common/audit/audit.module";
 import { CryptoModule } from "./common/crypto/crypto.module";
 import { MailModule } from "./common/mail/mail.module";
-import { RedisModule } from "./common/redis/redis.module";
+import { KeyValueModule } from "./common/kv/kv.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BusinessHoursModule } from "./modules/business-hours/business-hours.module";
@@ -35,25 +34,14 @@ import { WebsocketsModule } from "./modules/websockets/websockets.module";
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // El servidor local (modo offline) recibe toda su configuración de la app de escritorio:
+      // nunca leer un .env de la carpeta desde donde se lo lance.
+      ignoreEnvFile: process.env["DEPLOYMENT_MODE"] === "local",
       load: [configuration],
       validate,
     }),
     ThrottlerModule.forRoot([{ name: "default", ttl: 60000, limit: 100 }]),
-    BullModule.forRootAsync({
-      useFactory: (configService: ConfigService) => {
-        const redisUrl = configService.get<string>("app.redisUrl", "redis://localhost:6379");
-        const url = new URL(redisUrl);
-        return {
-          redis: {
-            host: url.hostname,
-            port: Number(url.port) || 6379,
-            password: url.password || undefined,
-          },
-        };
-      },
-      inject: [ConfigService],
-    }),
-    RedisModule,
+    KeyValueModule,
     PrismaModule,
     AuditModule,
     CryptoModule,

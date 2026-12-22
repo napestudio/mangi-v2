@@ -1,9 +1,8 @@
-import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PassportStrategy } from "@nestjs/passport";
-import type Redis from "ioredis";
 import { ExtractJwt, Strategy } from "passport-jwt";
-import { REDIS_CLIENT } from "../../../common/redis/redis.module";
+import { KeyValueStore } from "../../../common/kv/key-value-store";
 import { sessionsValidAfterKey } from "../password-reset.service";
 import type { RefreshTokenPayload } from "../types";
 
@@ -17,7 +16,7 @@ export interface ValidatedRefreshToken {
 export class JwtRefreshStrategy extends PassportStrategy(Strategy, "jwt-refresh") {
   constructor(
     configService: ConfigService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly kv: KeyValueStore,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromBodyField("refreshToken"),
@@ -27,12 +26,12 @@ export class JwtRefreshStrategy extends PassportStrategy(Strategy, "jwt-refresh"
   }
 
   async validate(payload: RefreshTokenPayload): Promise<ValidatedRefreshToken> {
-    const revoked = await this.redis.get(`revoked:refresh:${payload.jti}`);
+    const revoked = await this.kv.get(`revoked:refresh:${payload.jti}`);
     if (revoked) {
       throw new UnauthorizedException("Refresh token has been revoked");
     }
     // Tras un reset de contraseña, todo refresh token emitido antes queda inválido (cierra sesiones).
-    const validAfter = await this.redis.get(sessionsValidAfterKey(payload.sub));
+    const validAfter = await this.kv.get(sessionsValidAfterKey(payload.sub));
     if (validAfter && (payload.iat ?? 0) < Number(validAfter)) {
       throw new UnauthorizedException("Session ended after a password reset");
     }
