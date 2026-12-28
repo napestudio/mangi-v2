@@ -62,6 +62,9 @@ enum AuditAction {
   OFFLINE_MODE_ENABLED
   OFFLINE_MODE_DISABLED
   OFFLINE_FORCE_RELEASED
+  OFFLINE_DEVICE_REGISTERED
+  OFFLINE_DEVICE_UNREGISTERED
+  OFFLINE_SYNC_UPLOADED
 }
 
 enum SubscriptionStatus {
@@ -344,6 +347,10 @@ model Restaurant {
   /// Usuario (ADMIN) que activó el modo offline. Sin FK a propósito: es solo informativo.
   offlineByUserId   String?
   lastOfflineSyncAt DateTime?
+  /// PC que mantiene la copia local siempre al día (una sola por restaurante). Su token de dispositivo
+  /// solo vale mientras coincida con este campo: registrar otra PC revoca el anterior.
+  mirrorDeviceId    String?
+  mirrorEnabledAt   DateTime?
   longitude         Float?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt

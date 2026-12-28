@@ -20,6 +20,8 @@ export async function bootstrap(): Promise<void> {
 
   const corsOrigins = configService.get<string[]>("app.corsOrigins", ["http://localhost:5173"]);
 
+  // La subida de cambios del modo offline manda lotes de filas completas: más que el límite de 100 kB.
+  app.useBodyParser("json", { limit: "10mb" });
   app.use(helmet());
   app.enableCors({ origin: corsOrigins, credentials: true });
   app.useWebSocketAdapter(new ConfiguredIoAdapter(app, corsOrigins));

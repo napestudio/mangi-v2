@@ -1,16 +1,23 @@
 import { Module } from "@nestjs/common";
+import { JwtModule } from "@nestjs/jwt";
+import { PassportModule } from "@nestjs/passport";
+import { OfflineModule } from "../offline/offline.module";
 import { WebsocketsModule } from "../websockets/websockets.module";
+import { SyncController, SyncDevicesController } from "./sync.controller";
+import { SyncDataService } from "./sync-data.service";
+import { SyncDeviceGuard } from "./sync-device.guard";
+import { SyncDeviceService } from "./sync-device.service";
 import { SyncNotifierService } from "./sync-notifier.service";
 import { SyncRetentionService } from "./sync-retention.service";
 
 /**
- * Registro de cambios del modo offline (fase 4 de `mangiar-offline`). Los cambios los escriben triggers
- * de Postgres (`SyncChange`); acá solo se avisa a la PC con la copia y se limpia lo viejo. La bajada
- * incremental (`GET /sync/changes`) llega en la fase 5.
+ * Copia local siempre al día del modo offline (fases 4 y 5 de `mangiar-offline`): registro de cambios
+ * (triggers), avisos agrupados por WebSocket, token de la PC, copia completa, delta y subida.
  */
 @Module({
-  imports: [WebsocketsModule],
-  providers: [SyncNotifierService, SyncRetentionService],
-  exports: [SyncNotifierService, SyncRetentionService],
+  imports: [PassportModule.register({}), JwtModule.register({}), WebsocketsModule, OfflineModule],
+  controllers: [SyncDevicesController, SyncController],
+  providers: [SyncNotifierService, SyncRetentionService, SyncDeviceService, SyncDeviceGuard, SyncDataService],
+  exports: [SyncNotifierService, SyncRetentionService, SyncDeviceService],
 })
 export class SyncModule {}

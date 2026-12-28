@@ -15,6 +15,25 @@ declare global {
     | "downloaded"
     | "error";
 
+  /** Espejo de `MirrorWorkerStatus` / `MirrorState` de apps/desktop/src/main/mirror.ts — mantenerlos en sync. */
+  interface DesktopMirrorStatus {
+    role: "mirror" | "local";
+    phase: "starting" | "idle" | "snapshot" | "pulling" | "uploading" | "error";
+    cursor: number;
+    snapshotDone: boolean;
+    offlineMarker: number | null;
+    lastPullAt: string | null;
+    lastUploadAt: string | null;
+    lastError: string | null;
+    pendingLocalChanges: number;
+  }
+
+  interface DesktopMirrorState {
+    enabled: boolean;
+    cloudApiUrl: string | null;
+    status: DesktopMirrorStatus | null;
+  }
+
   interface DesktopUpdateState {
     status: DesktopUpdateStatus;
     currentVersion: string;
@@ -56,6 +75,20 @@ declare global {
         apiBaseUrl: string | null;
         /** Guarda el modo y reinicia la app. */
         setMode: (mode: "cloud" | "local") => Promise<void>;
+      };
+      /** Modo offline: copia local siempre al día, pasar a offline y volver (ver apps/desktop/src/main/mirror.ts). */
+      mirror?: {
+        getState: () => Promise<DesktopMirrorState>;
+        /** Prepara esta PC (ADMIN, en modo nube): pide el token de dispositivo y arranca la copia. */
+        enable: (accessToken: string, apiBaseUrl: string) => Promise<DesktopMirrorState>;
+        disable: (accessToken: string) => Promise<DesktopMirrorState>;
+        /** Sube los cambios offline sin devolver el control (con hotspot). */
+        syncNow: () => Promise<DesktopMirrorStatus>;
+        /** Toma el control y reinicia la app en modo offline. */
+        goOffline: () => Promise<DesktopMirrorStatus>;
+        /** Sube todo, devuelve el control y reinicia la app en modo nube. */
+        goOnline: () => Promise<DesktopMirrorStatus>;
+        onState: (listener: (state: DesktopMirrorState) => void) => () => void;
       };
       platform: "win32" | "darwin" | "linux";
     };

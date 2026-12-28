@@ -31,12 +31,17 @@ export function runtimeArgument(config: RuntimeConfig): string {
   return `${RUNTIME_ARG_PREFIX}${encodeURIComponent(JSON.stringify(config))}`;
 }
 
-/** Guarda el modo elegido y reinicia la app para aplicarlo (lo usará el interruptor de la fase 6). */
+/** Guarda el modo elegido y reinicia la app para aplicarlo. */
+export function switchServerMode(mode: ServerMode): void {
+  store.set(MODE_KEY, mode);
+  // Solo pruebas automáticas: cerrar sin reabrir (Playwright lanza la siguiente instancia él mismo).
+  if (process.env["MANGIAR_TEST_NO_RELAUNCH"] !== "1") app.relaunch();
+  app.quit();
+}
+
 export function registerServerModeHandlers(): void {
   ipcMain.handle("runtime:set-mode", (_event, mode: ServerMode) => {
     if (mode !== "cloud" && mode !== "local") return;
-    store.set(MODE_KEY, mode);
-    app.relaunch();
-    app.quit();
+    switchServerMode(mode);
   });
 }

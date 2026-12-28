@@ -91,9 +91,9 @@ Detalle operativo completo en `deploy/README.md` (servidor Linode São Paulo, Do
 - **Gotcha de Windows**: si `electron-builder` falla con `spawn powershell.exe ENOENT`, la carpeta de Windows PowerShell no está en el PATH de esa terminal (`$env:Path = "$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:Path"`).
 - **Puerto 5173 compartido**: Playwright usa `reuseExistingServer`, así que si otro proyecto tiene un Vite en 5173 los e2e prueban esa app (página en blanco / botones ajenos). Verificar el puerto o usar `E2E_APP_URL=http://localhost:5174`.
 
-## Modo offline (diseñado, no implementado)
+## Modo offline (fases 1–5 construidas, falta la pantalla)
 
-Ver `mangiar-offline` (la fase 1, el servidor local dentro de Electron, ya existe; el interruptor y la sincronización todavía no). **Sus reglas ya aplican a todo código nuevo**: modelos con `restaurantId`, IDs `cuid()`, nada de dependencias duras nuevas de Redis/Bull/servicios externos en flujos CORE, degradación con mensaje (sin bloquear el cierre de una venta) para lo que necesita internet, sin extensiones de Postgres, y solo `api-client.ts`/`socket.ts` leen `VITE_API_URL`. Cargar `mangiar-offline` antes de agregar un modelo, un servicio externo o un uso nuevo de Redis.
+Ver `mangiar-offline`. Ya existen el servidor local, el bloqueo, el registro de cambios y la sincronización (`src/sync-core/sync-sql.ts`, compartido por la nube y el proceso de la PC). Falta la pantalla en Configuración. **Sus reglas ya aplican a todo código nuevo**: modelos con `restaurantId`, IDs `cuid()`, nada de dependencias duras nuevas de Redis/Bull/servicios externos en flujos CORE, degradación con mensaje (sin bloquear el cierre de una venta) para lo que necesita internet, sin extensiones de Postgres, y solo `api-client.ts`/`socket.ts` leen `VITE_API_URL`. Cargar `mangiar-offline` antes de agregar un modelo, un servicio externo o un uso nuevo de Redis.
 
 ## WebSockets en tiempo real
 

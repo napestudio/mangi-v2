@@ -30,6 +30,7 @@ const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
   { label: "Cajas", to: "/settings/cash", module: Module.CASH, roles: ADMIN_MANAGER },
   { label: "Facturación", to: "/settings/fiscal", module: Module.FISCAL, roles: [UserRole.ADMIN] },
   { label: "Impresión", to: "/settings/printing", module: Module.PRINTING, roles: ADMIN_MANAGER },
+  { label: "Modo offline", to: "/settings/offline", roles: [UserRole.ADMIN] },
   { label: "Versión", to: "/settings/version", roles: [UserRole.ADMIN] },
 ];
 

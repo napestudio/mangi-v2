@@ -67,8 +67,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   private async resolveRestaurantId(client: Socket): Promise<string | null> {
+    let token: string;
     try {
-      const token = this.extractToken(client);
+      token = this.extractToken(client);
+    } catch {
+      return null;
+    }
+    return (await this.resolveUser(client, token)) ?? (await this.resolveSyncDevice(client, token));
+  }
+
+  private async resolveUser(client: Socket, token: string): Promise<string | null> {
+    try {
       const payload = await this.jwtService.verifyAsync<AccessTokenPayload>(token, {
         secret: this.configService.getOrThrow<string>("app.jwt.accessSecret"),
       });
@@ -81,7 +90,29 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // real (igual que el 423 de HTTP). En el servidor local sí, ahí el restaurante es el de la PC.
       if (user.restaurant?.offlineDeviceId && !this.configService.get<boolean>("app.isLocal", false)) return null;
       client.data["userId"] = payload.sub;
+      client.data["kind"] = "user";
       return user.restaurantId;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Token de dispositivo de la PC con la copia local (ver SyncDeviceService: mismo secreto derivado).
+   * Esa conexión SOLO puede escuchar `sync:changes` (sala mirror), nunca la sala del restaurante.
+   */
+  private async resolveSyncDevice(client: Socket, token: string): Promise<string | null> {
+    try {
+      const secret = `${this.configService.getOrThrow<string>("app.jwt.accessSecret")}:sync-device`;
+      const payload = await this.jwtService.verifyAsync<{ sub: string; rid: string; type: string }>(token, { secret });
+      if (payload.type !== "device") return null;
+      const restaurant = await this.prisma.restaurant.findUnique({
+        where: { id: payload.rid },
+        select: { mirrorDeviceId: true },
+      });
+      if (restaurant?.mirrorDeviceId !== payload.sub) return null;
+      client.data["kind"] = "device";
+      return payload.rid;
     } catch {
       return null;
     }
@@ -97,7 +128,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() body: SubscribeRestaurantPayload,
   ): Promise<void> {
     const restaurantId = await this.authenticatedRestaurantId(client);
-    if (!restaurantId) return;
+    if (!restaurantId || client.data["kind"] !== "user") return;
     if (body.restaurantId !== restaurantId) {
       this.logger.warn(`Socket ${client.id} tried to join foreign restaurant ${body.restaurantId}`);
       return;
@@ -112,7 +143,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage("subscribe:mirror")
   async handleSubscribeMirror(@ConnectedSocket() client: Socket): Promise<void> {
     const restaurantId = await this.authenticatedRestaurantId(client);
-    if (!restaurantId) return;
+    if (!restaurantId || client.data["kind"] !== "device") return;
     await client.join(this.mirrorRoom(restaurantId));
   }
 
@@ -122,7 +153,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() body: UpdateTableStatusPayload,
   ): Promise<void> {
     const restaurantId = await this.authenticatedRestaurantId(client);
-    if (!restaurantId || body.restaurantId !== restaurantId) {
+    if (!restaurantId || client.data["kind"] !== "user" || body.restaurantId !== restaurantId) {
       this.logger.warn(`Socket ${client.id} tried to update a table outside its restaurant`);
       return;
     }

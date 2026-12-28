@@ -12,6 +12,7 @@ import {
   Boxes,
   CalendarClock,
   ClipboardList,
+  CloudOff,
   FileText,
   Package,
   LayoutDashboard,
@@ -29,6 +30,7 @@ import { useToast } from "@/components/ui/toast";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
 import { useOfflineLockStore } from "@/stores/offline-lock.store";
+import { ConnectionBanner } from "./ConnectionBanner";
 import { RestaurantOfflineNotice } from "./RestaurantOfflineNotice";
 import { useModules } from "@/hooks/useModules";
 import { useRole } from "@/hooks/useRole";
@@ -201,6 +203,26 @@ export function AppShell() {
         </nav>
 
         <div className="flex min-w-0 items-center justify-end gap-3">
+          {/* Modo offline: siempre visible (también en ventanas angostas) y para todos los roles. */}
+          {window.electron?.runtime?.mode === "local" &&
+            (hasRole(UserRole.ADMIN) ? (
+              <Link
+                to="/settings/offline"
+                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 hover:bg-amber-200"
+                title="La app trabaja sin internet en esta PC"
+              >
+                <CloudOff className="h-3.5 w-3.5" />
+                Modo offline
+              </Link>
+            ) : (
+              <span
+                className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900"
+                title="La app trabaja sin internet en esta PC"
+              >
+                <CloudOff className="h-3.5 w-3.5" />
+                Modo offline
+              </span>
+            ))}
           <div className="hidden min-w-0 items-center gap-2 sm:flex">
             {/* Nombres largos se cortan con "…"; el completo queda en el tooltip. */}
             <span className="truncate text-sm text-neutral-500" title={restaurant?.name ?? "Mangiar"}>
@@ -225,6 +247,7 @@ export function AppShell() {
           />
         </div>
       </header>
+      <ConnectionBanner />
       <main className="flex-1 overflow-y-auto p-6">
         <Outlet />
       </main>

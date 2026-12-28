@@ -1,6 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { RESTAURANT_OFFLINE_ERROR_CODE, type OfflineStatus } from "@mangiar/shared";
 import { useAuthStore } from "../stores/auth.store";
+import { useConnectionStore } from "../stores/connection.store";
 import { useOfflineLockStore } from "../stores/offline-lock.store";
 
 /**
@@ -61,8 +62,18 @@ async function refreshAccessToken(): Promise<string | null> {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    useConnectionStore.getState().setLost(false);
+    return response;
+  },
   async (error: AxiosError) => {
+    // Sin respuesta del servidor (red caída, servidor apagado). Un error HTTP sí es una respuesta.
+    if (!error.response && error.code !== AxiosError.ERR_CANCELED) {
+      useConnectionStore.getState().setLost(true);
+    } else if (error.response) {
+      useConnectionStore.getState().setLost(false);
+    }
+
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
 
     // Modo offline: la nube bloqueó el restaurante (la PC del local tiene el control). AppShell muestra el aviso.

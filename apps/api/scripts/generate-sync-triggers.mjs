@@ -18,6 +18,9 @@
 //   (Postgres además junta avisos repetidos dentro de una misma transacción).
 // - Todo es idempotente (CREATE OR REPLACE / DROP TRIGGER IF EXISTS): cada migración generada
 //   reinstala todos los triggers.
+// Igual que Prisma: DATABASE_URL sale del .env de apps/api si no viene en el entorno.
+import { config as loadEnv } from "dotenv";
+loadEnv({ quiet: true });
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,6 +38,15 @@ const EXCLUDED = {
 };
 
 const NOTIFY_CHANNEL = "mangiar_sync";
+
+/**
+ * Tablas con trigger (sus cambios quedan en el registro) pero que NUNCA viajan a la PC del local ni
+ * vuelven a la nube desde ella: tienen secretos (decisión D3 de mangiar-offline). `sync_tables()` las
+ * devuelve con `syncable = false`.
+ */
+const NOT_SYNCABLE = {
+  FiscalConfiguration: "certificado y clave privada de AFIP: no bajan a la PC (en offline no se factura)",
+};
 
 function parseModels(source) {
   const models = new Map();
@@ -130,6 +142,50 @@ function buildPlan(models) {
   return { tracked, skipped };
 }
 
+/** Orden de dependencias (padres primero) entre las tablas registradas, por sus FKs. */
+function topoOrder(plan) {
+  const names = new Set(plan.tracked.map(({ model }) => model.name));
+  const deps = new Map(
+    plan.tracked.map(({ model }) => [
+      model.name,
+      new Set(model.relations.map((rel) => rel.target).filter((target) => target !== model.name && names.has(target))),
+    ]),
+  );
+  const ordered = [];
+  const placed = new Set();
+  while (ordered.length < names.size) {
+    const ready = [...names].filter((name) => !placed.has(name) && [...deps.get(name)].every((dep) => placed.has(dep)));
+    if (ready.length === 0) {
+      // Ciclo de FKs: no debería pasar con el schema actual. Se agregan igual para no perder tablas.
+      const rest = [...names].filter((name) => !placed.has(name)).sort();
+      console.warn(`Aviso: ciclo de FKs entre ${rest.join(", ")}; se agregan en orden alfabético.`);
+      ordered.push(...rest);
+      break;
+    }
+    for (const name of ready.sort()) {
+      ordered.push(name);
+      placed.add(name);
+    }
+  }
+  return ordered;
+}
+
+/** Cuerpo SQL que devuelve los ids de `model` que pertenecen al restaurante `rid`. */
+function scopeQuery(model, resolution) {
+  const id = q(model.idField);
+  if (resolution.kind === "self") return `SELECT t.${id} FROM ${q(model.name)} t WHERE t.${id} = rid`;
+  if (resolution.kind === "direct") return `SELECT t.${id} FROM ${q(model.name)} t WHERE t."restaurantId" = rid`;
+  const joins = [];
+  let prev = "t";
+  resolution.hops.forEach((hop, index) => {
+    const alias = `p${index}`;
+    joins.push(`JOIN ${q(hop.target)} ${alias} ON ${alias}."id" = ${prev}.${q(hop.fkField)}`);
+    prev = alias;
+  });
+  const restaurantExpr = resolution.restaurantIsTarget ? `${prev}."id"` : `${prev}."restaurantId"`;
+  return `SELECT t.${id} FROM ${q(model.name)} t ${joins.join(" ")} WHERE ${restaurantExpr} = rid`;
+}
+
 function describe(resolution) {
   if (resolution.kind === "self") return "es el restaurante";
   if (resolution.kind === "direct") return "restaurantId";
@@ -156,6 +212,23 @@ function generateSql(plan) {
     `CREATE TRIGGER "sync_notify" AFTER INSERT ON "SyncChange" REFERENCING NEW TABLE AS inserted_changes FOR EACH STATEMENT EXECUTE FUNCTION "sync_notify_changes"();`,
     "",
   ];
+  // Tablas en orden de dependencias, para la copia completa y para aplicar cambios (padres primero).
+  const order = topoOrder(plan);
+  parts.push(
+    "-- Tablas que se sincronizan, en orden de dependencias (padres primero). syncable=false: tiene trigger pero no viaja.",
+    `CREATE OR REPLACE FUNCTION "sync_tables"() RETURNS TABLE("position" int, "tableName" text, "syncable" boolean) LANGUAGE sql IMMUTABLE AS $$`,
+    `  VALUES ${order
+      .map((name, index) => `(${index + 1}, '${name}', ${NOT_SYNCABLE[name] ? "false" : "true"})`)
+      .join(",\n         ")}`,
+    "$$;",
+    "",
+  );
+  for (const { model, resolution } of plan.tracked) {
+    parts.push(
+      `CREATE OR REPLACE FUNCTION ${q(`sync_scope_${model.name}`)}(rid text) RETURNS TABLE("id" text) LANGUAGE sql STABLE AS $$ ${scopeQuery(model, resolution)} $$;`,
+    );
+  }
+  parts.push("");
   for (const { model, resolution } of plan.tracked) {
     const fn = q(`sync_log_${model.name}`);
     const table = q(model.name);

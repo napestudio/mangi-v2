@@ -6,12 +6,11 @@ import { LocalPostgres } from "./postgres";
 import { store } from "./store";
 
 /**
- * Servidor local del modo offline (fase 1 — ver la skill `mangiar-offline`):
- * Postgres embebido + la MISMA API de Nest (`apps/api`, empaquetada con `pnpm --filter api bundle:local`)
- * corriendo como proceso hijo de Electron. Todo escucha solo en 127.0.0.1 (v1: una sola terminal).
- *
- * Lo arranca `index.ts` cuando el modo de este arranque es `local` (`server-mode.ts`: `MANGIAR_LOCAL_SERVER=1`
- * o `serverMode` guardado en electron-store). El interruptor en la interfaz llega en la fase 6.
+ * Servidor local del modo offline (ver la skill `mangiar-offline`):
+ * - Postgres embebido (`ensureLocalPostgres`): lo comparten el servidor local (modo offline) y el
+ *   proceso de sincronización que mantiene la copia al día (modo nube, `mirror.ts`).
+ * - La MISMA API de Nest (`apps/api`, empaquetada con `bundle:local`) como proceso hijo, solo en modo
+ *   offline (`startLocalServer`). Todo escucha solo en 127.0.0.1 (v1: una sola terminal).
  */
 
 interface LocalServerConfig {
@@ -50,11 +49,58 @@ function loadConfig(): LocalServerConfig {
   return config;
 }
 
-/** API empaquetada: en el instalador va en resources/api; sin empaquetar, el dist-local de apps/api. */
-function apiBundleDir(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, "api")
-    : path.join(__dirname, "../../../api/dist-local");
+/** API empaquetada (y el proceso de sincronización): en el instalador, resources/api; sin empaquetar, el dist-local de apps/api. */
+export function apiBundleDir(): string {
+  return app.isPackaged ? path.join(process.resourcesPath, "api") : path.join(__dirname, "../../../api/dist-local");
+}
+
+export function logsDir(): string {
+  const dir = path.join(app.getPath("userData"), "logs");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export interface LocalDatabase {
+  databaseUrl: string;
+  migrationsDir: string;
+}
+
+let postgres: LocalPostgres | null = null;
+let postgresReady: Promise<LocalDatabase> | null = null;
+
+/** Arranca (una sola vez por sesión de la app) el Postgres embebido y devuelve cómo conectarse. */
+export function ensureLocalPostgres(): Promise<LocalDatabase> {
+  postgresReady ??= (async () => {
+    const config = loadConfig();
+    const dataRoot = path.join(app.getPath("userData"), "local-server");
+    mkdirSync(dataRoot, { recursive: true });
+    postgres = new LocalPostgres({
+      dataDir: path.join(dataRoot, "pgdata"),
+      logFile: path.join(logsDir(), "local-postgres.log"),
+      port: config.pgPort,
+      user: DATABASE_USER,
+      password: config.pgPassword,
+    });
+    await postgres.initialize();
+    await postgres.start();
+    // La base `mangiar` la crean el servidor local o el proceso de sincronización al arrancar, antes de migrar.
+    return {
+      databaseUrl: `postgresql://${DATABASE_USER}:${config.pgPassword}@127.0.0.1:${config.pgPort}/${DATABASE_NAME}`,
+      migrationsDir: path.join(apiBundleDir(), "migrations"),
+    };
+  })();
+  postgresReady.catch(() => {
+    postgresReady = null;
+  });
+  return postgresReady;
+}
+
+/** Apagado limpio de Postgres (después de frenar todo lo que lo usa). */
+export async function stopLocalPostgres(): Promise<void> {
+  const current = postgres;
+  postgres = null;
+  postgresReady = null;
+  await current?.stop();
 }
 
 async function waitForHealth(url: string, isAlive: () => boolean): Promise<void> {
@@ -72,24 +118,11 @@ async function waitForHealth(url: string, isAlive: () => boolean): Promise<void>
   throw new Error(`El servidor local no respondió en ${HEALTH_TIMEOUT_MS / 1000} segundos`);
 }
 
+/** Levanta la API local sobre el Postgres embebido. `stop` frena solo la API (Postgres lo frena el main). */
 export async function startLocalServer(): Promise<LocalServerHandle> {
   const config = loadConfig();
-  const dataRoot = path.join(app.getPath("userData"), "local-server");
-  const logsDir = path.join(app.getPath("userData"), "logs");
-  mkdirSync(dataRoot, { recursive: true });
-  mkdirSync(logsDir, { recursive: true });
-  const apiLog: WriteStream = createWriteStream(path.join(logsDir, "local-api.log"), { flags: "a" });
-
-  const pg = new LocalPostgres({
-    dataDir: path.join(dataRoot, "pgdata"),
-    logFile: path.join(logsDir, "local-postgres.log"),
-    port: config.pgPort,
-    user: DATABASE_USER,
-    password: config.pgPassword,
-  });
-  await pg.initialize();
-  await pg.start();
-  // La base `mangiar` la crea el propio servidor local al arrancar (main-local.ts), antes de migrar.
+  const database = await ensureLocalPostgres();
+  const apiLog: WriteStream = createWriteStream(path.join(logsDir(), "local-api.log"), { flags: "a" });
 
   const bundleDir = apiBundleDir();
   const apiUrl = `http://127.0.0.1:${config.apiPort}`;
@@ -102,9 +135,9 @@ export async function startLocalServer(): Promise<LocalServerHandle> {
       NODE_ENV: "production",
       HOST: "127.0.0.1",
       PORT: String(config.apiPort),
-      DATABASE_URL: `postgresql://${DATABASE_USER}:${config.pgPassword}@127.0.0.1:${config.pgPort}/${DATABASE_NAME}`,
+      DATABASE_URL: database.databaseUrl,
       REDIS_URL: "memory://",
-      MIGRATIONS_DIR: path.join(bundleDir, "migrations"),
+      MIGRATIONS_DIR: database.migrationsDir,
       JWT_ACCESS_SECRET: config.jwtAccessSecret,
       JWT_REFRESH_SECRET: config.jwtRefreshSecret,
       JWT_ACCESS_EXPIRES: "15m",
@@ -126,7 +159,6 @@ export async function startLocalServer(): Promise<LocalServerHandle> {
     await waitForHealth(apiUrl, () => alive);
   } catch (error) {
     if (alive) child.kill();
-    await pg.stop();
     throw error;
   }
 
@@ -137,7 +169,6 @@ export async function startLocalServer(): Promise<LocalServerHandle> {
       if (stopped) return;
       stopped = true;
       if (alive) child.kill();
-      await pg.stop();
       apiLog.end();
     },
   };

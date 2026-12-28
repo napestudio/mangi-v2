@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, shell, type IpcRendererEvent } from "electron";
+import type { MirrorState, MirrorWorkerStatus } from "../main/mirror";
 import type { RuntimeConfig, ServerMode } from "../main/server-mode";
 import type { UpdateState } from "../main/updates";
 
@@ -54,6 +55,21 @@ contextBridge.exposeInMainWorld("electron", {
     mode: runtimeConfig.mode,
     apiBaseUrl: runtimeConfig.apiBaseUrl,
     setMode: (mode: ServerMode): Promise<void> => ipcRenderer.invoke("runtime:set-mode", mode),
+  },
+  // Modo offline: copia local, pasar a offline y volver (fase 5; la pantalla llega en la fase 6). Ver src/main/mirror.ts.
+  mirror: {
+    getState: (): Promise<MirrorState> => ipcRenderer.invoke("mirror:get-state"),
+    enable: (accessToken: string, apiBaseUrl: string): Promise<MirrorState> =>
+      ipcRenderer.invoke("mirror:enable", accessToken, apiBaseUrl),
+    disable: (accessToken: string): Promise<MirrorState> => ipcRenderer.invoke("mirror:disable", accessToken),
+    syncNow: (): Promise<MirrorWorkerStatus> => ipcRenderer.invoke("mirror:sync-now"),
+    goOffline: (): Promise<MirrorWorkerStatus> => ipcRenderer.invoke("mirror:go-offline"),
+    goOnline: (): Promise<MirrorWorkerStatus> => ipcRenderer.invoke("mirror:go-online"),
+    onState: (listener: (state: MirrorState) => void): (() => void) => {
+      const handler = (_event: IpcRendererEvent, state: MirrorState): void => listener(state);
+      ipcRenderer.on("mirror:status", handler);
+      return () => ipcRenderer.removeListener("mirror:status", handler);
+    },
   },
   platform: process.platform,
 });

@@ -5,7 +5,7 @@ description: Modo offline de Mangiar v2 (locales sin internet, ej. bares de play
 
 # Mangiar v2 — Modo offline
 
-> **Estado (2026-12-28): fases 1 a 4 IMPLEMENTADAS** (servidor local, URL de la API al ejecutar, bloqueo en la nube, registro de cambios con triggers). **No** existen todavía: la copia siempre al día (bajada inicial e incremental), pasar a offline y volver con sincronización, ni el interruptor en Configuración. Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
+> **Estado (2026-12-28): fases 1 a 6 IMPLEMENTADAS** (servidor local, URL de la API al ejecutar, bloqueo en la nube, registro de cambios, copia siempre al día con pase a offline y vuelta, y la pantalla en Configuración). Pendiente: backups locales automáticos, avisos de facturación en checkout/`/invoices` y actualizaciones manuales (fases 7 a 10). Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
 
 ## Para qué
 
@@ -148,6 +148,90 @@ Vender Mangiar a locales **sin internet** (bares de playa alejados). Algunos cli
   - Los cambios de un restaurante no aparecen como de otro.
 - **Probar sin Docker:** con los binarios de `apps/desktop/node_modules/@embedded-postgres/windows-x64/native/bin` se puede levantar un Postgres temporal (`initdb --auth=trust`, `pg_ctl start -o "-p 39190 -c timezone=UTC"`, con la salida redirigida a un archivo). Algunos puertos altos (por ejemplo 55432) los reserva Windows cuando Docker o Hyper-V están activos y dan "Permission denied": usar uno del rango 391xx.
 
+## Copia siempre al día y pase a offline (fase 5)
+
+**Token de la PC (nube, `modules/sync/sync-device.service.ts`).**
+- `POST /sync/devices { deviceId }` (ADMIN, con su sesión) registra la PC en `Restaurant.mirrorDeviceId`/`mirrorEnabledAt` y devuelve un **token de dispositivo**. `DELETE /sync/devices` la da de baja.
+- El token se firma con `accessSecret + ":sync-device"`, así nunca sirve como token de usuario ni al revés (verificado: 401 en los dos sentidos).
+- Vale mientras la PC siga registrada: registrar otra lo revoca.
+- `SyncDeviceGuard` lo valida y, con el restaurante en modo offline, deja pasar **solo** a la PC que tiene el control (423 para cualquier otra).
+
+**Endpoints de la PC (`SyncController`, token de dispositivo, 600 req/min).**
+- `GET /sync/snapshot`: `{ startSeq, tables }`.
+- `GET /sync/snapshot/:table?after&limit`: copia completa, paginada por id.
+- `GET /sync/changes?after`: `{ reset, upserts, deletes, lastSeq, safeSeq, hasMore }`.
+- `POST /sync/lease` y `/sync/release`.
+- `POST /sync/upload { upserts, deletes }`.
+- `POST /sync/upload/complete`: marca `lastOfflineSyncAt` y audita `OFFLINE_SYNC_UPLOADED`.
+- No pasan por el 423 de usuarios, porque no hay `req.user`. El body JSON admite hasta 10 MB (`bootstrap.ts`).
+
+**Núcleo compartido (`apps/api/src/sync-core/sync-sql.ts`).** Lo usan la nube (Prisma `$queryRawUnsafe`) y la PC (`pg`).
+- **Sin código por tabla:** lee con `row_to_json` y escribe con `json_populate_recordset` + upsert por `id`.
+- **Tablas y orden:** salen de `sync_tables()`; **qué filas son de un restaurante:** de `sync_scope_<Tabla>(rid)`. Las dos funciones las genera el mismo script que los triggers.
+- **Se aplica el estado actual de cada fila, no la operación:** reintentar o aplicar fuera de orden da el mismo resultado.
+- **Cursor seguro** (`CURSOR_SAFETY_MS` = 60 s): un seq se asigna al escribir pero se ve recién al commitear. Por eso la PC avanza el cursor solo hasta `safeSeq` (cambios de hace más de 60 s) y relee esa ventana en cada bajada.
+- **`reset: true`** si la retención ya borró cambios posteriores al cursor: la PC rehace la copia completa.
+
+**Seguridad de la subida (`SyncDataService.upload`).** Va en una transacción por lote.
+- Solo la PC con el control.
+- Solo tablas `syncable` (`FiscalConfiguration` → 400).
+- Si una fila **existente** es de otro restaurante, o una fila subida queda fuera del restaurante, se rechaza todo (403).
+- De `Restaurant`, la nube conserva siempre sus campos (`CLOUD_OWNED_RESTAURANT_FIELDS`: offline* y mirror*).
+- Todo esto está verificado con pruebas de ataque reales.
+
+**Proceso de sincronización de la PC (`apps/api/src/local/sync-worker.ts`, empaquetado como `dist-local/sync-worker.cjs`).**
+- Lo lanza el escritorio con `utilityProcess` (`apps/desktop/src/main/mirror.ts`): nunca corre en el main ni en la interfaz.
+- Su estado (cursor, `snapshotDone`, `offlineMarker`) va en la tabla local `_mangiar_sync_state`, que **no es un modelo de Prisma**: solo existe en la base de la PC.
+- **Rol `mirror` (modo nube):** la primera vez hace `TRUNCATE` + copia completa. Después escucha `sync:changes` en la sala `mirror:<rid>` (con su token de dispositivo; el gateway no deja que un dispositivo entre a la sala del restaurante) y hace una bajada de respaldo cada 10 minutos. Las bajadas no se pisan entre sí.
+- **Rol `local` (modo offline):** espera órdenes.
+- **Todo lo que viene de la nube se aplica con `SET LOCAL session_replication_role = replica`:** los triggers locales no se disparan, así **el registro local contiene solo lo hecho en la PC**, que es exactamente lo que hay que subir. Es la pieza clave: verificado que queda vacío mientras solo se baja.
+- **`go-offline`:** `POST /sync/lease` → baja el último delta → `offlineMarker` = máximo seq local.
+- **`upload { release }`:** sube el estado actual de lo cambiado desde la marca, en lotes de 300 (altas padres primero, bajas hijos primero) → `complete` → con `release`, libera el control y vuelve al rol `mirror`.
+- Usa **dos conexiones**: una para aplicar (transacciones) y otra para leer el estado.
+- La retención **local** nunca borra cambios posteriores a `offlineMarker`.
+
+**Escritorio (`mirror.ts`).**
+- El Postgres embebido arranca una sola vez (`ensureLocalPostgres` en `local-server.ts`) y lo comparten la API local y el proceso de sincronización. En modo nube, con la PC preparada, también arranca, para mantener la copia.
+- **IPC y preload `window.electron.mirror`:**
+  - `getState()`: pide el estado **fresco** al proceso; si no, "pendientes de subir" queda viejo.
+  - `enable(accessToken, apiBaseUrl)`: solo en modo nube.
+  - `disable(accessToken)`: se niega con cambios sin subir.
+  - `syncNow()`.
+  - `goOffline()`: toma el control y reinicia la app en local.
+  - `goOnline()`: sube, libera y reinicia en nube.
+  - `onState(cb)`.
+- **Al salir:** proceso de sincronización → API local → `pg_ctl stop` limpio.
+- **`MANGIAR_TEST_NO_RELAUNCH=1`** (solo pruebas): cambiar de modo cierra la app sin reabrirla, porque Playwright lanza la siguiente instancia (si no, la instancia reabierta queda fuera del control de la prueba y la de la prueba se cierra por la instancia única).
+
+**Medido y probado (2026-12-28), en desarrollo y con el `.exe` empaquetado:**
+- PC preparada → copia completa → un cambio en la nube llega a la copia en 4–10 s.
+- Pasar a offline (nube en 423) → la app se reabre en modo local → venta offline con la misma cuenta de la nube → "Sincronizar ahora" la sube → volver a la nube → reabre en modo nube.
+- **Nube y copia idénticas fila por fila** (hash de `row_to_json` de cada fila del restaurante).
+
+**Para probar sin Electron:** `child_process.fork(dist-local/sync-worker.cjs)` acepta el mismo protocolo de mensajes (`{ id, cmd }` → `{ id, ok, result }`, más `{ type: "status" }`).
+
+**Para borrar un restaurante de prueba completo:** recorrer `sync_tables()` en orden inverso y hacer `DELETE … WHERE id IN (SELECT id FROM sync_scope_<T>(rid))`, más `RegistrationInvite`, `PasswordResetToken` y `SyncChange` de ese restaurante.
+
+## Pantalla (fase 6)
+
+- **Configuración → Modo offline** (`apps/app/src/routes/_app/settings/offline.tsx`, `<RoleGuard roles={[ADMIN]}>`). Usa el hook `useMirror({ poll: true })` (`hooks/useMirror.ts`), que refresca el estado cada 5 s mientras la pantalla está abierta. Estados:
+  1. **Navegador:** solo explica que se configura desde la app de escritorio de la PC principal.
+  2. **Escritorio, PC sin preparar:** explicación y "Preparar esta PC para modo offline". Llama a `mirror.enable` con la sesión actual y `absoluteApiBaseUrl()`.
+  3. **Preparada, en la nube:**
+     - Estado de la copia: iniciando, bajando la copia completa, al día (con la última actualización) o error (se reintenta sola).
+     - **"Pasar a modo offline"**, con confirmación inline: explica que la nube y las otras terminales quedan bloqueadas y que no hay facturación. Se habilita recién cuando terminó la primera copia.
+     - "Dejar de usar esta PC", también con confirmación.
+  4. **Modo offline:** cambios pendientes de subir, última sincronización, **"Sincronizar ahora"** y **"Volver a la nube"** (con confirmación).
+  - **Pasar a offline y volver reinician la app solos:** la pantalla muestra "la app se va a reiniciar" mientras tanto.
+- **Indicador "Modo offline"** (ámbar, ícono `CloudOff`) en la barra superior de `AppShell`, para **todos los roles** y también en ventanas angostas. Para ADMIN es un link a la página.
+- **Aviso de conexión** (`components/layout/ConnectionBanner.tsx` + `stores/connection.store.ts`):
+  - El interceptor de `api-client.ts` marca "sin conexión" cuando un pedido falla **sin respuesta** (error de red) y lo limpia con la siguiente respuesta. No consulta la conexión todo el tiempo.
+  - En la nube, si la PC está preparada: el ADMIN ve "Para seguir vendiendo podés pasar a modo offline" con el link "Ir a Modo offline"; los demás roles, "un administrador puede pasar la app a modo offline".
+  - En modo offline: "La app no puede comunicarse con el servidor de esta PC. Cerrá y volvé a abrir la app".
+- **Bloqueo con esta PC como dueña:** si la app se abre en modo nube en la PC que tiene el control, `RestaurantOfflineNotice` compara `details.deviceId` con el `deviceId` de electron-store y ofrece **"Volver al modo offline en esta PC"** (`runtime.setMode("local")`), en vez de dejarla trabada.
+- **Probado (2026-12-28) con clics reales en Electron**, capturando cada estado: preparar → copia al día → nube apagada (aviso con link) → nube de vuelta (aviso se va) → pasar a offline (confirmación) → reabre con el indicador → venta → pendientes → sincronizar → volver a la nube → bloqueo con esta PC como dueña. Más la vista del navegador.
+- **Gotcha de pruebas:** una captura justo después de que cambia el estado puede agarrar la animación de colores (`transition-colors`) de un botón a mitad de camino y hacerlo parecer deshabilitado. Antes de dar un estilo por roto, mirar `isDisabled()` y las clases, o capturar de nuevo.
+
 ## Reglas que rigen DESDE YA para todo código nuevo
 
 Sirven para que el modo offline siga siendo viable sin reescrituras. Romper alguna es una decisión que hay que consultar, no un detalle.
@@ -164,3 +248,4 @@ Sirven para que el modo offline siga siendo viable sin reescrituras. Romper algu
 10. **Nada de módulos nativos nuevos en la API**: corre con el Node de Electron en el servidor local. Por eso `bcryptjs` y no `bcrypt`.
 11. **Modelo nuevo (o cambiado) con datos de un restaurante → volver a correr el generador de triggers**: `node scripts/generate-sync-triggers.mjs --out prisma/migrations/<timestamp>_sync_triggers/migration.sql`, con timestamp posterior a la migración del schema. Sin trigger, los cambios de esa tabla no llegan a la copia local. Una tabla que no deba sincronizarse va a `EXCLUDED` en el script, con el motivo.
 12. **Todo endpoint nuevo queda bloqueado automáticamente** cuando el restaurante está en modo offline (interceptor global): no hay que hacer nada. `@AllowWhileOffline()` es **solo** para endpoints de control del modo offline (y, en la fase 5, la sincronización); nunca en uno que lea o escriba datos del restaurante.
+13. **Tabla nueva con secretos** → agregarla a `NOT_SYNCABLE` en `scripts/generate-sync-triggers.mjs` (no viaja ni se acepta en una subida). **Columna nueva de `Restaurant` que maneja solo la nube** → agregarla a `CLOUD_OWNED_RESTAURANT_FIELDS` en `sync-data.service.ts`.

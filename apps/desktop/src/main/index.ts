@@ -3,7 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, dialog, globalShortcut, Menu, net, protocol } from "electron";
 import { registerIpcHandlers } from "./ipc-handlers";
-import { startLocalServer, type LocalServerHandle } from "./local-server";
+import { startLocalServer, stopLocalPostgres, type LocalServerHandle } from "./local-server";
+import { isMirrorEnabled, registerMirrorHandlers, startSyncWorker, stopSyncWorker } from "./mirror";
 import {
   registerServerModeHandlers,
   requestedServerMode,
@@ -94,6 +95,7 @@ if (!app.requestSingleInstanceLock()) {
     registerAppProtocol();
     registerIpcHandlers();
     registerServerModeHandlers();
+    registerMirrorHandlers(() => runtimeConfig.mode);
     // Modo offline: si este arranque es en modo local, el servidor local tiene que estar arriba antes
     // de abrir la ventana. Si no levanta, se avisa y se sigue en modo nube (nunca una app inservible).
     if (requestedServerMode() === "local") {
@@ -112,6 +114,13 @@ La app va a usar el servidor en la nube.`,
     // Actualizaciones: las descarga/instala el ADMIN desde Configuración → Versión (ver updates.ts).
     registerUpdates();
     createWindow();
+    // Copia local siempre al día (si un ADMIN preparó esta PC): después de abrir la ventana, para no
+    // demorarla. En modo offline el proceso solo espera la orden de subir.
+    if (isMirrorEnabled()) {
+      void startSyncWorker(runtimeConfig.mode === "local" ? "local" : "mirror").catch((error: unknown) => {
+        console.error("No se pudo iniciar la sincronización:", error);
+      });
+    }
 
     if (isDev) {
       globalShortcut.register("F12", () => {
@@ -137,13 +146,18 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
 });
 
-// Apaga la API local y Postgres antes de salir: cortar Postgres de golpe arriesga la base local.
+// Antes de salir: frena la sincronización y la API local, y después apaga Postgres en limpio (cortarlo
+// de golpe arriesga la base local). Si nada de eso arrancó, sale directo.
 let shuttingDown = false;
 app.on("before-quit", (event) => {
-  if (!localServer || shuttingDown) return;
+  if (shuttingDown || (!localServer && !isMirrorEnabled())) return;
   event.preventDefault();
   shuttingDown = true;
   const server = localServer;
   localServer = null;
-  void server.stop().finally(() => app.quit());
+  void (async () => {
+    await stopSyncWorker().catch(() => undefined);
+    await server?.stop().catch(() => undefined);
+    await stopLocalPostgres().catch(() => undefined);
+  })().finally(() => app.quit());
 });

@@ -33,7 +33,7 @@ export class OfflineService {
   }
 
   /** La PC `deviceId` toma el control. Idempotente para la misma PC; 409 si lo tiene otra. */
-  async acquire(restaurantId: string, actorId: string, deviceId: string): Promise<OfflineStatus> {
+  async acquire(restaurantId: string, actorId: string | null, deviceId: string): Promise<OfflineStatus> {
     this.assertCloud();
     const { count } = await this.prisma.restaurant.updateMany({
       where: { id: restaurantId, offlineDeviceId: null },
@@ -59,7 +59,7 @@ export class OfflineService {
   }
 
   /** La PC que tiene el control lo devuelve a la nube. Idempotente si ya no está en modo offline. */
-  async release(restaurantId: string, actorId: string, deviceId: string): Promise<OfflineStatus> {
+  async release(restaurantId: string, actorId: string | null, deviceId: string): Promise<OfflineStatus> {
     this.assertCloud();
     const { count } = await this.prisma.restaurant.updateMany({
       where: { id: restaurantId, offlineDeviceId: deviceId },

@@ -34,15 +34,30 @@ export class SyncRetentionService implements OnModuleInit, OnModuleDestroy {
     for (const timer of this.timers) clearTimeout(timer);
   }
 
+  /** Marca de offline de la PC (seq local desde el que hay cambios sin subir), o null si no está offline. */
+  private async localOfflineMarker(): Promise<number | null> {
+    const [exists] = await this.prisma.$queryRaw<{ table: string | null }[]>`
+      SELECT to_regclass('"_mangiar_sync_state"')::text AS "table"`;
+    if (!exists?.table) return null;
+    const [row] = await this.prisma.$queryRaw<{ marker: string | null }[]>`
+      SELECT "value"->>'offlineMarker' AS "marker" FROM "_mangiar_sync_state" WHERE "key" = 'state'`;
+    return row?.marker ? Number(row.marker) : null;
+  }
+
   async purge(now = new Date()): Promise<number> {
     const days = this.configService.get<boolean>("app.isLocal", false) ? RETENTION_DAYS.local : RETENTION_DAYS.cloud;
     const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
     let total = 0;
     try {
+      // En la PC, nunca borrar cambios todavía no subidos: lo posterior a la marca de offline del
+      // proceso de sincronización (`_mangiar_sync_state`, ver local/sync-worker.ts) se conserva siempre.
+      const keepAfter = this.configService.get<boolean>("app.isLocal", false) ? await this.localOfflineMarker() : null;
+      const maxSeq = keepAfter ?? Number.MAX_SAFE_INTEGER;
       for (;;) {
         const deleted = await this.prisma.$executeRaw`
           DELETE FROM "SyncChange" WHERE "seq" IN (
-            SELECT "seq" FROM "SyncChange" WHERE "changedAt" < ${cutoff} ORDER BY "seq" LIMIT ${BATCH_SIZE}
+            SELECT "seq" FROM "SyncChange" WHERE "changedAt" < ${cutoff} AND "seq" <= ${maxSeq}
+            ORDER BY "seq" LIMIT ${BATCH_SIZE}
           )`;
         total += deleted;
         if (deleted < BATCH_SIZE) break;

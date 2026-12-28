@@ -13,8 +13,13 @@ rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
 await build({
-  entryPoints: [path.join(root, "dist/src/local/main-local.js")],
-  outfile: path.join(outDir, "main-local.cjs"),
+  // main-local: el servidor local (API). sync-worker: el proceso que mantiene la copia y sube los cambios.
+  entryPoints: {
+    "main-local": path.join(root, "dist/src/local/main-local.js"),
+    "sync-worker": path.join(root, "dist/src/local/sync-worker.js"),
+  },
+  outdir: outDir,
+  outExtension: { ".js": ".cjs" },
   bundle: true,
   platform: "node",
   format: "cjs",
@@ -35,6 +40,9 @@ await build({
     "class-transformer/storage",
     "cache-manager",
     "pg-native",
+    // Opcionales de `ws` (socket.io-client) para acelerar; sin ellos funciona igual.
+    "bufferutil",
+    "utf-8-validate",
     // Solo se usa para facturar, que en modo offline está deshabilitado (ESM-only, import dinámico).
     "facturas",
   ],
@@ -42,5 +50,7 @@ await build({
 
 cpSync(path.join(root, "prisma/migrations"), path.join(outDir, "migrations"), { recursive: true });
 
-const sizeMb = (statSync(path.join(outDir, "main-local.cjs")).size / 1024 / 1024).toFixed(1);
-console.log(`Servidor local empaquetado en dist-local/ (main-local.cjs: ${sizeMb} MB + migraciones)`);
+const sizeMb = (file) => (statSync(path.join(outDir, file)).size / 1024 / 1024).toFixed(1);
+console.log(
+  `Servidor local empaquetado en dist-local/ (main-local.cjs: ${sizeMb("main-local.cjs")} MB, sync-worker.cjs: ${sizeMb("sync-worker.cjs")} MB + migraciones)`,
+);

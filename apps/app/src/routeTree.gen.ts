@@ -35,6 +35,7 @@ import { Route as AppSettingsCashRouteImport } from './routes/_app/settings/cash
 import { Route as AppSettingsDeliveryRouteImport } from './routes/_app/settings/delivery'
 import { Route as AppSettingsFiscalRouteImport } from './routes/_app/settings/fiscal'
 import { Route as AppSettingsMapRouteImport } from './routes/_app/settings/map'
+import { Route as AppSettingsOfflineRouteImport } from './routes/_app/settings/offline'
 import { Route as AppSettingsPrintingRouteImport } from './routes/_app/settings/printing'
 import { Route as AppSettingsReservationsRouteImport } from './routes/_app/settings/reservations'
 import { Route as AppSettingsRestaurantRouteImport } from './routes/_app/settings/restaurant'
@@ -174,6 +175,11 @@ const AppSettingsMapRoute = AppSettingsMapRouteImport.update({
   path: '/map',
   getParentRoute: () => AppSettingsRouteRoute,
 } as any)
+const AppSettingsOfflineRoute = AppSettingsOfflineRouteImport.update({
+  id: '/offline',
+  path: '/offline',
+  getParentRoute: () => AppSettingsRouteRoute,
+} as any)
 const AppSettingsPrintingRoute = AppSettingsPrintingRouteImport.update({
   id: '/printing',
   path: '/printing',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/settings/delivery': typeof AppSettingsDeliveryRoute
   '/settings/fiscal': typeof AppSettingsFiscalRoute
   '/settings/map': typeof AppSettingsMapRoute
+  '/settings/offline': typeof AppSettingsOfflineRoute
   '/settings/printing': typeof AppSettingsPrintingRoute
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/settings/delivery': typeof AppSettingsDeliveryRoute
   '/settings/fiscal': typeof AppSettingsFiscalRoute
   '/settings/map': typeof AppSettingsMapRoute
+  '/settings/offline': typeof AppSettingsOfflineRoute
   '/settings/printing': typeof AppSettingsPrintingRoute
   '/settings/reservations': typeof AppSettingsReservationsRoute
   '/settings/restaurant': typeof AppSettingsRestaurantRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_app/settings/delivery': typeof AppSettingsDeliveryRoute
   '/_app/settings/fiscal': typeof AppSettingsFiscalRoute
   '/_app/settings/map': typeof AppSettingsMapRoute
+  '/_app/settings/offline': typeof AppSettingsOfflineRoute
   '/_app/settings/printing': typeof AppSettingsPrintingRoute
   '/_app/settings/reservations': typeof AppSettingsReservationsRoute
   '/_app/settings/restaurant': typeof AppSettingsRestaurantRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/settings/delivery'
     | '/settings/fiscal'
     | '/settings/map'
+    | '/settings/offline'
     | '/settings/printing'
     | '/settings/reservations'
     | '/settings/restaurant'
@@ -392,6 +402,7 @@ export interface FileRouteTypes {
     | '/settings/delivery'
     | '/settings/fiscal'
     | '/settings/map'
+    | '/settings/offline'
     | '/settings/printing'
     | '/settings/reservations'
     | '/settings/restaurant'
@@ -430,6 +441,7 @@ export interface FileRouteTypes {
     | '/_app/settings/delivery'
     | '/_app/settings/fiscal'
     | '/_app/settings/map'
+    | '/_app/settings/offline'
     | '/_app/settings/printing'
     | '/_app/settings/reservations'
     | '/_app/settings/restaurant'
@@ -639,6 +651,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMapRouteImport
       parentRoute: typeof AppSettingsRouteRoute
     }
+    '/_app/settings/offline': {
+      id: '/_app/settings/offline'
+      path: '/offline'
+      fullPath: '/settings/offline'
+      preLoaderRoute: typeof AppSettingsOfflineRouteImport
+      parentRoute: typeof AppSettingsRouteRoute
+    }
     '/_app/settings/printing': {
       id: '/_app/settings/printing'
       path: '/printing'
@@ -732,6 +751,7 @@ interface AppSettingsRouteRouteChildren {
   AppSettingsDeliveryRoute: typeof AppSettingsDeliveryRoute
   AppSettingsFiscalRoute: typeof AppSettingsFiscalRoute
   AppSettingsMapRoute: typeof AppSettingsMapRoute
+  AppSettingsOfflineRoute: typeof AppSettingsOfflineRoute
   AppSettingsPrintingRoute: typeof AppSettingsPrintingRoute
   AppSettingsReservationsRoute: typeof AppSettingsReservationsRoute
   AppSettingsRestaurantRoute: typeof AppSettingsRestaurantRoute
@@ -744,6 +764,7 @@ const AppSettingsRouteRouteChildren: AppSettingsRouteRouteChildren = {
   AppSettingsDeliveryRoute: AppSettingsDeliveryRoute,
   AppSettingsFiscalRoute: AppSettingsFiscalRoute,
   AppSettingsMapRoute: AppSettingsMapRoute,
+  AppSettingsOfflineRoute: AppSettingsOfflineRoute,
   AppSettingsPrintingRoute: AppSettingsPrintingRoute,
   AppSettingsReservationsRoute: AppSettingsReservationsRoute,
   AppSettingsRestaurantRoute: AppSettingsRestaurantRoute,
