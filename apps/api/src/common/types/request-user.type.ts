@@ -1,4 +1,4 @@
-import type { Module, UserRole } from "@mangiar/shared";
+import type { Module, OfflineStatus, UserRole } from "@mangiar/shared";
 
 export interface RequestUser {
   id: string;
@@ -7,4 +7,9 @@ export interface RequestUser {
   role: UserRole;
   restaurantId: string | null;
   activeModules: Module[];
+  /**
+   * Estado del modo offline del restaurante, resuelto en la MISMA consulta que el usuario (sin costo
+   * extra por request). `OfflineLockInterceptor` lo usa para bloquear (423) en la nube.
+   */
+  restaurantOffline: OfflineStatus;
 }

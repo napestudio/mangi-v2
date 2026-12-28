@@ -28,6 +28,8 @@ import { Logo } from "@/components/ui/logo";
 import { useToast } from "@/components/ui/toast";
 import { UserMenu } from "@/components/layout/UserMenu";
 import { useCurrentUser, useLogout } from "@/hooks/useAuth";
+import { useOfflineLockStore } from "@/stores/offline-lock.store";
+import { RestaurantOfflineNotice } from "./RestaurantOfflineNotice";
 import { useModules } from "@/hooks/useModules";
 import { useRole } from "@/hooks/useRole";
 import { absoluteApiBaseUrl, apiClient, type ApiEnvelope } from "@/lib/api-client";
@@ -99,6 +101,8 @@ export function AppShell() {
   const matchRoute = useMatchRoute();
   const navigate = useNavigate();
   const logout = useLogout();
+  const offlineLock = useOfflineLockStore((state) => state.status);
+  const clearOfflineLock = useOfflineLockStore((state) => state.clear);
   // Desestructurado a propósito: `show` está memoizado con `useCallback` en ToastProvider y es
   // referencialmente estable entre renders, a diferencia del objeto `{ show, dismiss }` que
   // devuelve `useToast()` completo (ese sí cambia de identidad en cada render de ToastProvider,
@@ -122,7 +126,10 @@ export function AppShell() {
 
   const handleLogout = () => {
     logout.mutate(undefined, {
-      onSettled: () => navigate({ to: "/login" }),
+      onSettled: () => {
+        clearOfflineLock();
+        void navigate({ to: "/login" });
+      },
     });
   };
 
@@ -155,6 +162,12 @@ export function AppShell() {
       socket.off("print:job_failed", handlePrintJobFailed);
     };
   }, [restaurant?.id, showToast]);
+
+  // Modo offline: la nube bloqueó este restaurante (la PC del local tiene el control). Va después de
+  // todos los hooks a propósito (un return temprano antes rompería el orden de hooks).
+  if (offlineLock) {
+    return <RestaurantOfflineNotice status={offlineLock} onLogout={handleLogout} />;
+  }
 
   return (
     <div className="flex h-screen flex-col bg-neutral-50">

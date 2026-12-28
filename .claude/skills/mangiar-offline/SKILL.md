@@ -5,7 +5,7 @@ description: Modo offline de Mangiar v2 (locales sin internet, ej. bares de play
 
 # Mangiar v2 — Modo offline
 
-> **Estado (2026-12-23): fases 1 (servidor local) y 2 (URL de la API al ejecutar) IMPLEMENTADAS** (ramas `feat/offline-fase1` y `feat/offline-fase2`). Hoy la app de escritorio puede arrancar en modo `cloud` o `local`. **No** existen todavía: el interruptor en Configuración, el bloqueo en la nube, el registro de cambios, la copia siempre al día ni la sincronización. Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
+> **Estado (2026-12-28): fases 1 a 4 IMPLEMENTADAS** (servidor local, URL de la API al ejecutar, bloqueo en la nube, registro de cambios con triggers). **No** existen todavía: la copia siempre al día (bajada inicial e incremental), pasar a offline y volver con sincronización, ni el interruptor en Configuración. Plan completo: `C:\Users\renzo\.claude\plans\mangiar-modo-offline.md`.
 
 ## Para qué
 
@@ -106,6 +106,48 @@ Vender Mangiar a locales **sin internet** (bares de playa alejados). Algunos cli
 - Los secretos de AFIP no bajan a la PC (fase 4: la copia excluye `certificate`, `privateKey`, `wsaaToken` y `wsaaSign`).
 - La `FISCAL_ENCRYPTION_KEY` del servidor local es aleatoria por PC y nunca cifra nada real.
 
+## Bloqueo en la nube (fase 3)
+
+- **`Restaurant`**: `offlineDeviceId` (PC que tiene el control; `null` = en la nube), `offlineSince`, `offlineByUserId` (sin FK, informativo) y `lastOfflineSyncAt`. Auditoría: `OFFLINE_MODE_ENABLED`, `OFFLINE_MODE_DISABLED`, `OFFLINE_FORCE_RELEASED`.
+- **Módulo `apps/api/src/modules/offline/`**, todo `@AllowWhileOffline()`:
+  - `GET /offline/status`: cualquier rol.
+  - `POST /offline/lease { deviceId }`: ADMIN. Toma el control; repetido desde la misma PC no hace nada nuevo; si lo tiene otra PC, 409.
+  - `POST /offline/release { deviceId }`: ADMIN. Solo la PC que tiene el control; si ya está en la nube, no hace nada.
+  - `POST /offline/force-release`: ADMIN. Para una PC perdida o rota; lo que esa PC no sincronizó queda afuera.
+  - Tomar y liberar son `updateMany` condicionales sobre `offlineDeviceId`: si dos PCs lo intentan a la vez, gana una sola.
+  - En el servidor local, estos endpoints devuelven 400: el bloqueo es un concepto de la nube.
+- **`OfflineLockInterceptor`** (global, `APP_INTERCEPTOR` registrado en `OfflineModule`):
+  - Con el restaurante bloqueado, **todo** request autenticado responde `423` con `code: "RESTAURANT_OFFLINE"` (`RESTAURANT_OFFLINE_ERROR_CODE` en shared) y `details: OfflineStatus`.
+  - Corre después de los guards. El estado viene en `req.user.restaurantOffline`, que `JwtAccessStrategy` resuelve **en la misma consulta del usuario**: no suma consultas.
+  - Los endpoints públicos (sin usuario, como las cartas QR) no se tocan.
+  - En el servidor local (`isLocal`) no hace nada. Esto importa: la copia de la fase 5 va a traer la fila del restaurante **con** la marca de offline puesta.
+- **`HttpExceptionFilter`** ahora pasa `code` y `details` cuando una `HttpException` los trae en su respuesta (nunca de errores internos). Patrón para cualquier error al que el cliente deba reaccionar sin parsear el mensaje.
+- **WebSocket**: en la nube, `EventsGateway` rechaza la conexión de un restaurante bloqueado (en el servidor local no).
+- **Web**: el interceptor de `api-client.ts` detecta el `423 RESTAURANT_OFFLINE` y activa `useOfflineLockStore`. `AppShell` muestra `RestaurantOfflineNotice` a pantalla completa, con desde cuándo, la última sincronización, "Reintentar" (consulta `/offline/status` y, si ya volvió a la nube, limpia el bloqueo e invalida las queries) y "Cerrar sesión".
+
+## Registro de cambios (fase 4)
+
+- **`SyncChange`** (`seq BIGSERIAL`, `restaurantId`, `tableName`, `rowId`, `op` I/U/D, `changedAt`; índices `(restaurantId, seq)` y `(changedAt)`). Sin FK a `Restaurant` a propósito. Existe en la nube **y** en la base local (las migraciones son las mismas).
+- **Triggers generados por `apps/api/scripts/generate-sync-triggers.mjs`** a partir de `schema.prisma` (migración `*_sync_triggers`). Es la **excepción documentada** a "no escribir SQL de migración a mano": el SQL lo genera el script.
+  - **Por sentencia, con tablas de transición:** un `createMany` de mil filas cuesta un solo `INSERT` en el registro.
+  - **Las tablas hijas sin `restaurantId`** llegan al restaurante por el camino más corto de claves obligatorias. Por ejemplo, `CashMovement`: `sessionId → CashRegisterSession → cashRegisterId → CashRegister`. El encabezado de la migración generada lista el camino de cada tabla.
+  - **Borrados en cascada:** cuando cae el padre, las hijas no se registran (el padre ya no existe para resolver el restaurante). No hace falta: el borrado del padre sí queda y la copia local borra en cascada igual, porque tiene las mismas FKs.
+  - **Excluidas** (con el motivo, en el script): `PasswordResetToken`, `RegistrationInvite`, `ReservedSlug`, `SyncChange` y `SyncLog`. **Cualquier modelo nuevo entra solo** al regenerar.
+  - **Todo es idempotente** (`CREATE OR REPLACE`, `DROP TRIGGER IF EXISTS`): cada migración generada reinstala todos los triggers.
+  - **`--check`** (con `DATABASE_URL`) falla si alguna tabla registrada no tiene sus tres triggers. Prisma no ve los triggers: `migrate diff` y `migrate status` siguen limpios.
+- **Aviso:** un único trigger sobre `SyncChange` hace `pg_notify('mangiar_sync', restaurantId)` una vez por restaurante y por sentencia (Postgres además junta los repetidos de una transacción).
+  - En la **nube**, `SyncNotifierService` (`modules/sync/`) tiene una conexión dedicada con `LISTEN` (con reconexión), junta los avisos por restaurante y cada **15 s** emite `sync:changes { restaurantId }` a la sala `mirror:<restaurantId>`.
+  - La PC con la copia entra a esa sala con el mensaje `subscribe:mirror`, para no mandarle esos avisos a cada tablet.
+  - En el servidor local no corre.
+- **Retención** (`SyncRetentionService`): borra en lotes de 5.000 las filas de más de **7 días en la nube** y **30 en el servidor local**. Corre al minuto de arrancar y después cada hora.
+- **Medido (2026-12-28, Postgres 16):**
+  - Una inserción típica de una request: **+0,1 ms**.
+  - 5.000 filas en una sentencia: **+40 ms** en total (unos 8 µs por fila).
+  - La consulta "lo posterior a N" de un restaurante usa el índice `SyncChange_restaurantId_seq_idx`.
+  - Por WebSocket llega **un** aviso para toda una ráfaga de cambios.
+  - Los cambios de un restaurante no aparecen como de otro.
+- **Probar sin Docker:** con los binarios de `apps/desktop/node_modules/@embedded-postgres/windows-x64/native/bin` se puede levantar un Postgres temporal (`initdb --auth=trust`, `pg_ctl start -o "-p 39190 -c timezone=UTC"`, con la salida redirigida a un archivo). Algunos puertos altos (por ejemplo 55432) los reserva Windows cuando Docker o Hyper-V están activos y dan "Permission denied": usar uno del rango 391xx.
+
 ## Reglas que rigen DESDE YA para todo código nuevo
 
 Sirven para que el modo offline siga siendo viable sin reescrituras. Romper alguna es una decisión que hay que consultar, no un detalle.
@@ -120,4 +162,5 @@ Sirven para que el modo offline siga siendo viable sin reescrituras. Romper algu
 8. **Un secreto nuevo, por defecto, no baja a la PC del local.** Si hace falta offline, justificarlo en esta skill.
 9. **La app de escritorio no carga recursos de internet** (imágenes, fuentes, scripts de CDN): todo va incluido en el build de `apps/app`. La web pública (`apps/web`) sí puede, porque necesita internet igual.
 10. **Nada de módulos nativos nuevos en la API**: corre con el Node de Electron en el servidor local. Por eso `bcryptjs` y no `bcrypt`.
-11. **Modelo nuevo con datos de un restaurante → volver a correr el generador de triggers** (`apps/api/scripts/generate-sync-triggers`, cuando exista — fase 4) y sumar la migración que sale. Sin trigger, los cambios de esa tabla no llegan a la copia local.
+11. **Modelo nuevo (o cambiado) con datos de un restaurante → volver a correr el generador de triggers**: `node scripts/generate-sync-triggers.mjs --out prisma/migrations/<timestamp>_sync_triggers/migration.sql`, con timestamp posterior a la migración del schema. Sin trigger, los cambios de esa tabla no llegan a la copia local. Una tabla que no deba sincronizarse va a `EXCLUDED` en el script, con el motivo.
+12. **Todo endpoint nuevo queda bloqueado automáticamente** cuando el restaurante está en modo offline (interceptor global): no hay que hacer nada. `@AllowWhileOffline()` es **solo** para endpoints de control del modo offline (y, en la fase 5, la sincronización); nunca en uno que lea o escriba datos del restaurante.

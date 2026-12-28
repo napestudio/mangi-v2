@@ -20,6 +20,8 @@ import { HealthModule } from "./modules/health/health.module";
 import { PrintingModule } from "./modules/printing/printing.module";
 import { InventoryModule } from "./modules/inventory/inventory.module";
 import { MenusModule } from "./modules/menus/menus.module";
+import { OfflineModule } from "./modules/offline/offline.module";
+import { SyncModule } from "./modules/sync/sync.module";
 import { OrdersModule } from "./modules/orders/orders.module";
 import { ProductsModule } from "./modules/products/products.module";
 import { ReservationsModule } from "./modules/reservations/reservations.module";
@@ -53,6 +55,8 @@ import { WebsocketsModule } from "./modules/websockets/websockets.module";
     CategoriesModule,
     ProductsModule,
     MenusModule,
+    OfflineModule,
+    SyncModule,
     InventoryModule,
     OrdersModule,
     SalonModule,

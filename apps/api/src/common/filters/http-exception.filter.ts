@@ -5,6 +5,9 @@ export interface ErrorResponse {
   success: false;
   error: string;
   statusCode: number;
+  /** Código estable para que el cliente reaccione sin parsear el mensaje (ej. `RESTAURANT_OFFLINE`). */
+  code?: string;
+  details?: unknown;
 }
 
 @Catch()
@@ -31,8 +34,17 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     const error =
       this.hideInternalErrors && !(exception instanceof HttpException) ? "Error interno del servidor" : message;
-    const body: ErrorResponse = { success: false, error, statusCode };
+    const body: ErrorResponse = { success: false, error, statusCode, ...this.extractCodeAndDetails(exception) };
     response.status(statusCode).json(body);
+  }
+
+  /** Solo de `HttpException` con un objeto `{ code, details }` armado a propósito (nunca de errores internos). */
+  private extractCodeAndDetails(exception: unknown): Pick<ErrorResponse, "code" | "details"> {
+    if (!(exception instanceof HttpException)) return {};
+    const response = exception.getResponse();
+    if (typeof response !== "object" || response === null) return {};
+    const { code, details } = response as { code?: unknown; details?: unknown };
+    return typeof code === "string" ? { code, details } : {};
   }
 
   private extractMessage(exception: unknown): string {

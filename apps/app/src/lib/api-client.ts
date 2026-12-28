@@ -1,5 +1,7 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import { RESTAURANT_OFFLINE_ERROR_CODE, type OfflineStatus } from "@mangiar/shared";
 import { useAuthStore } from "../stores/auth.store";
+import { useOfflineLockStore } from "../stores/offline-lock.store";
 
 /**
  * URL de la API. En Electron puede venir definida AL EJECUTAR (modo offline: el servidor local de la
@@ -62,6 +64,12 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const originalRequest = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
+
+    // Modo offline: la nube bloqueó el restaurante (la PC del local tiene el control). AppShell muestra el aviso.
+    const lockedBody = error.response?.data as { code?: string; details?: OfflineStatus } | undefined;
+    if (error.response?.status === 423 && lockedBody?.code === RESTAURANT_OFFLINE_ERROR_CODE && lockedBody.details) {
+      useOfflineLockStore.getState().lock(lockedBody.details);
+    }
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;

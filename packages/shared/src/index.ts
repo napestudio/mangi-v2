@@ -17,6 +17,7 @@ export * from "./schemas/delivery.schema";
 export * from "./schemas/fiscal.schema";
 export * from "./schemas/printing.schema";
 export * from "./schemas/menus.schema";
+export * from "./schemas/offline.schema";
 export * from "./utils/time-grid";
 export * from "./utils/order-price-type";
 export * from "./utils/order-code";

@@ -22,6 +22,8 @@ pnpm exec prisma generate
 
 (Prisma 7 usa `generator client { provider = "prisma-client" }` con `@prisma/adapter-pg`, no el clásico `prisma-client-js`; por eso `--from-config-datasource` en vez de `--from-url`.)
 
+**Excepción: triggers del registro de cambios del modo offline.** Las tablas con datos de un restaurante tienen triggers que escriben en `SyncChange`. Su SQL **se genera** con `node scripts/generate-sync-triggers.mjs --out prisma/migrations/<timestamp>_sync_triggers/migration.sql`, nunca se escribe a mano. Hay que volver a correrlo después de agregar o cambiar un modelo con datos de un restaurante, en una migración con timestamp posterior a la del schema. `--check` (con `DATABASE_URL`) verifica que una base tenga todos los triggers. Prisma no ve los triggers, así que `migrate diff` y `migrate status` no los marcan como diferencia. Detalle en `mangiar-offline`.
+
 Antes de agregar un valor a un enum compartido (ej. `Module`), grepear el repo por `switch` exhaustivos o `Record<EnumName, ...>` sobre ese enum — un valor nuevo sin branch por default puede romper algo silenciosamente.
 
 ## Gestor de paquetes: solo pnpm
@@ -77,6 +79,8 @@ Detalle operativo completo en `deploy/README.md` (servidor Linode São Paulo, Do
 - **Variables de entorno nuevas** (validadas en `config/env.validation.ts`): `NODE_ENV`, `APP_URL` (base de los links de mails), `RESEND_API_KEY`/`MAIL_FROM` (obligatorias en producción), `FISCAL_ENCRYPTION_KEY` (obligatoria siempre, 32 bytes base64). `CORS_ORIGIN` es una **lista separada por comas** (`app.corsOrigins`); en prod incluye `app://mangiar` (origen del escritorio). En producción además exige secretos JWT ≥ 32 caracteres.
 - **Arranque de la API**: `src/bootstrap.ts` exporta `bootstrap()`; `src/main.ts` (nube) solo lo llama, y `src/local/main-local.ts` (servidor local del modo offline) primero crea y migra la base local y después lo llama. Cualquier configuración de arranque (pipes, CORS, adapters) va en `bootstrap.ts`, no en `main.ts`.
 - **`DEPLOYMENT_MODE=cloud|local`** (`app.isLocal`) y **`HOST`** (interfaz de escucha; vacía = todas). En `local` no se exigen las variables de mails ni de URLs públicas y se ignora cualquier `.env` (ver `mangiar-offline`).
+- **Errores con código estable**: `HttpExceptionFilter` pasa `code`/`details` cuando la `HttpException` los trae (`throw new HttpException({ message, code, details }, status)`). Usarlo para errores a los que el cliente reacciona sin parsear el mensaje (hoy: `423 RESTAURANT_OFFLINE`, ver `mangiar-offline`).
+- **`RequestUser.restaurantOffline`** (estado del modo offline del restaurante) viene en la misma consulta del JWT: no consultarlo aparte. Un interceptor global bloquea con 423 en la nube; los endpoints nuevos quedan cubiertos solos.
 - **Estado efímero = `KeyValueStore`** (`src/common/kv/`, `@Global()`): se inyecta la clase abstracta `KeyValueStore`, **nunca** un cliente Redis. Con `REDIS_URL=memory://` usa memoria (servidor local) y si no, Redis. Bull se eliminó (no había colas).
 - **Sin módulos nativos en la API** (`bcryptjs`, no `bcrypt`): la misma API corre con el Node de Electron en el servidor local, empaquetada con esbuild (`scripts/bundle-local.mjs`).
 - **El entry compilado es `dist/src/main.js`** (no `dist/main.js`): el código importa `generated/` (cliente Prisma) desde fuera de `src/`, así que tsc mantiene la estructura. `start:prod` y los CLI (`dist/src/cli/*.js`) usan esa ruta. Los CLI no corren con `ts-node` (no resuelve los imports `.js` del cliente Prisma 7): hace falta build.

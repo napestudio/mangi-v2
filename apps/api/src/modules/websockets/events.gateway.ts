@@ -74,9 +74,12 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
-        select: { restaurantId: true, isActive: true },
+        select: { restaurantId: true, isActive: true, restaurant: { select: { offlineDeviceId: true } } },
       });
       if (!user?.isActive || !user.restaurantId) return null;
+      // Modo offline: en la nube, un restaurante cuya PC del local tiene el control no recibe tiempo
+      // real (igual que el 423 de HTTP). En el servidor local sí, ahí el restaurante es el de la PC.
+      if (user.restaurant?.offlineDeviceId && !this.configService.get<boolean>("app.isLocal", false)) return null;
       client.data["userId"] = payload.sub;
       return user.restaurantId;
     } catch {
@@ -100,6 +103,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
     await client.join(this.restaurantRoom(restaurantId));
+  }
+
+  /**
+   * Modo offline: la PC que mantiene la copia local de su restaurante se suscribe acá para recibir
+   * `sync:changes` (ver SyncNotifierService). Sala aparte para no mandarle esos avisos a cada tablet.
+   */
+  @SubscribeMessage("subscribe:mirror")
+  async handleSubscribeMirror(@ConnectedSocket() client: Socket): Promise<void> {
+    const restaurantId = await this.authenticatedRestaurantId(client);
+    if (!restaurantId) return;
+    await client.join(this.mirrorRoom(restaurantId));
   }
 
   @SubscribeMessage("table:update_status")
@@ -163,8 +177,17 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(this.restaurantRoom(restaurantId)).emit("kitchen:new_items", { items });
   }
 
+  /** Hay cambios nuevos en el registro (`SyncChange`) de este restaurante: la PC con la copia baja el delta. */
+  emitSyncChanges(restaurantId: string): void {
+    this.server.to(this.mirrorRoom(restaurantId)).emit("sync:changes", { restaurantId });
+  }
+
   emitSyncInvalidate(restaurantId: string, collections: string[]): void {
     this.server.to(this.restaurantRoom(restaurantId)).emit("sync:invalidate", { collections });
+  }
+
+  private mirrorRoom(restaurantId: string): string {
+    return `mirror:${restaurantId}`;
   }
 
   private restaurantRoom(restaurantId: string): string {

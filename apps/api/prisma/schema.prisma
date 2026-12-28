@@ -59,6 +59,9 @@ enum AuditAction {
   MENU_CREATED
   MENU_UPDATED
   MENU_DELETED
+  OFFLINE_MODE_ENABLED
+  OFFLINE_MODE_DISABLED
+  OFFLINE_FORCE_RELEASED
 }
 
 enum SubscriptionStatus {
@@ -334,6 +337,13 @@ model Restaurant {
   notificationEmail String?
   printerServerUrl  String?
   latitude          Float?
+  /// Modo offline (ver skill mangiar-offline): PC del local que tiene el control de los datos.
+  /// Mientras esté seteado, la nube rechaza (423) todo lo de este restaurante salvo auth y /offline/*.
+  offlineDeviceId   String?
+  offlineSince      DateTime?
+  /// Usuario (ADMIN) que activó el modo offline. Sin FK a propósito: es solo informativo.
+  offlineByUserId   String?
+  lastOfflineSyncAt DateTime?
   longitude         Float?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
@@ -1341,6 +1351,23 @@ model HomePageLink {
 }
 
 // ─── SYNC ────────────────────────────────────────────────────────────────────
+
+/// Registro de cambios del modo offline (copia local siempre al día — ver skill mangiar-offline).
+/// Lo llenan triggers de Postgres generados por `scripts/generate-sync-triggers.mjs`, NUNCA la aplicación.
+/// `seq` es el cursor que usa la PC para pedir "lo posterior a N" (no se sincroniza, por eso autoincrement).
+/// Sin FK a Restaurant a propósito: los triggers lo escriben también al borrar un restaurante.
+model SyncChange {
+  seq          BigInt   @id @default(autoincrement())
+  restaurantId String
+  tableName    String
+  rowId        String
+  /// I = alta, U = edición, D = borrado.
+  op           String   @db.Char(1)
+  changedAt    DateTime @default(now())
+
+  @@index([restaurantId, seq])
+  @@index([changedAt])
+}
 
 model SyncLog {
   id           String     @id @default(cuid())

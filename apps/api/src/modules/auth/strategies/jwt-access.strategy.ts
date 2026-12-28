@@ -22,7 +22,12 @@ export class JwtAccessStrategy extends PassportStrategy(Strategy, "jwt-access") 
   }
 
   async validate(payload: AccessTokenPayload): Promise<RequestUser> {
-    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      include: {
+        restaurant: { select: { offlineDeviceId: true, offlineSince: true, lastOfflineSyncAt: true } },
+      },
+    });
     if (!user) {
       throw new UnauthorizedException("User not found");
     }
@@ -39,6 +44,12 @@ export class JwtAccessStrategy extends PassportStrategy(Strategy, "jwt-access") 
       role: user.role as unknown as RequestUser["role"],
       restaurantId: user.restaurantId,
       activeModules,
+      restaurantOffline: {
+        offline: Boolean(user.restaurant?.offlineDeviceId),
+        deviceId: user.restaurant?.offlineDeviceId ?? null,
+        since: user.restaurant?.offlineSince?.toISOString() ?? null,
+        lastSyncAt: user.restaurant?.lastOfflineSyncAt?.toISOString() ?? null,
+      },
     };
   }
 }
